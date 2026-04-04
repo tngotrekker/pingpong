@@ -193,6 +193,19 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
 .set-winner-banner.tony { background: rgba(34,197,94,.15); color: var(--green); }
 .set-winner-banner.ian  { background: rgba(59,130,246,.15); color: var(--blue); }
 
+/* ── Win Rates by Level ── */
+.wr-row { padding: 8px 0; border-bottom: 1px solid var(--bg3); }
+.wr-row:last-child { border-bottom: none; }
+.wr-label { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase;
+  letter-spacing: .06em; margin-bottom: 5px; }
+.wr-body { display: flex; flex-direction: column; gap: 4px; }
+.wr-nums { display: flex; justify-content: space-between; font-size: 12px; }
+.wr-tony { color: var(--green); }
+.wr-ian  { color: var(--blue); }
+.wr-bar  { height: 6px; border-radius: 99px; background: var(--bg3); overflow: hidden; display: flex; }
+.wr-fill-tony { height: 100%; background: var(--green); transition: width .4s; }
+.wr-fill-ian  { height: 100%; background: var(--blue);  transition: width .4s; }
+
 /* ── Misc ── */
 .section-divider { height: 1px; background: var(--border); margin: 16px 0; }
 .text-muted { color: var(--text2); }
