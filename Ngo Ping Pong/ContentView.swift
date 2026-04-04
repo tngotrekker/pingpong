@@ -1,80 +1,44 @@
-//
-//  ContentView.swift
-//  Ngo Ping Pong
-//
-//  Created by Tony Ngo on 4/3/26.
-//
-
 import SwiftUI
-import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @StateObject private var viewModel = PingPongViewModel(firebaseService: MockFirebaseService())
+    @State private var selectedTab: Tab = .dashboard
+
+    enum Tab {
+        case dashboard
+        case logMatch
+        case history
+    }
 
     var body: some View {
-        NavigationViewWrapper {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
-                    }
+        TabView(selection: $selectedTab) {
+            StatsView(viewModel: viewModel)
+                .tabItem {
+                    Label("Stats", systemImage: "chart.bar.fill")
                 }
-                .onDelete(perform: deleteItems)
-            }
-#if os(macOS)
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-#endif
-            .toolbar {
-#if os(iOS)
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
+                .tag(Tab.dashboard)
+
+            MatchEntryView(viewModel: viewModel)
+                .tabItem {
+                    Label("Log Match", systemImage: "plus.circle.fill")
                 }
-#endif
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
+                .tag(Tab.logMatch)
+
+            MatchHistoryView(viewModel: viewModel)
+                .tabItem {
+                    Label("History", systemImage: "list.bullet")
                 }
-            }
+                .tag(Tab.history)
         }
-    }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
+        .onAppear {
+            viewModel.startObservingMatches()
         }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
-            }
+        .onDisappear {
+            viewModel.stopObservingMatches()
         }
-    }
-}
-
-fileprivate struct NavigationViewWrapper<Content: View>: View {
-    let content: () -> Content
-
-    var body: some View {
-#if os(macOS)
-        NavigationSplitView {
-            content()
-        } detail: {
-            Text("Select an item")
-        }
-#else
-        content()
-#endif
     }
 }
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
 }
