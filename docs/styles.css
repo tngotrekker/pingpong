@@ -160,6 +160,39 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
   border: 1px solid var(--border); padding: 6px 12px; border-radius: 99px; cursor: pointer; }
 .sample-btn:hover { color: var(--text); }
 
+/* ── Log Set ── */
+.score-header { display: grid; grid-template-columns: 1fr 20px 1fr 32px;
+  gap: 6px; align-items: center; padding: 0 2px 6px; border-bottom: 1px solid var(--bg3); margin-bottom: 6px; }
+.score-player-label { font-size: 12px; font-weight: 700; text-align: center; text-transform: uppercase; letter-spacing: .06em; }
+.tony-color { color: var(--green); }
+.ian-color  { color: var(--blue); }
+
+.game-score-row { display: grid; grid-template-columns: 1fr 20px 1fr 32px;
+  gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--bg3); }
+.game-score-row:last-child { border-bottom: none; }
+.score-input { width: 100%; padding: 10px 4px; background: var(--bg3); border: 2px solid var(--border);
+  border-radius: 8px; color: var(--text); font-size: 22px; font-weight: 700; text-align: center;
+  -moz-appearance: textfield; }
+.score-input::-webkit-outer-spin-button,
+.score-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.score-input:focus { outline: none; border-color: var(--green); }
+.score-input.winner-tony { border-color: var(--green); background: rgba(34,197,94,.1); }
+.score-input.winner-ian  { border-color: var(--blue);  background: rgba(59,130,246,.1); }
+.score-vs { color: var(--text2); font-size: 13px; font-weight: 600; text-align: center; }
+.remove-game-btn { width: 28px; height: 28px; border-radius: 50%; border: none; background: var(--bg3);
+  color: var(--text2); cursor: pointer; font-size: 16px; display: flex; align-items: center;
+  justify-content: center; justify-self: center; transition: color .2s; }
+.remove-game-btn:hover { color: var(--red); }
+
+.add-game-btn { width: 100%; margin-top: 10px; padding: 10px; border-radius: 8px; border: 2px dashed var(--border);
+  background: transparent; color: var(--text2); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
+.add-game-btn:hover { border-color: var(--green); color: var(--green); }
+
+.set-winner-banner { margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: 14px;
+  font-weight: 700; text-align: center; }
+.set-winner-banner.tony { background: rgba(34,197,94,.15); color: var(--green); }
+.set-winner-banner.ian  { background: rgba(59,130,246,.15); color: var(--blue); }
+
 /* ── Misc ── */
 .section-divider { height: 1px; background: var(--border); margin: 16px 0; }
 .text-muted { color: var(--text2); }

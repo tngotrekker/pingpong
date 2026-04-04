@@ -17,25 +17,18 @@ let matches = loadMatches();
 let winRateChart = null;
 let cumulativeChart = null;
 
-// Log form state
-let formState = {
-  winner: null,
-  tonySets: 0,
-  ianSets: 0,
-  tonyBig: 0,
-  ianBig: 0,
-  showDetail: false,
-  games: []
-};
-
 // ── Navigation ────────────────────────────────────────────────────────────────
 function switchTab(tab) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById('view-' + tab).classList.add('active');
   document.getElementById('tab-' + tab).classList.add('active');
-  if (tab === 'stats') renderStats();
+  if (tab === 'stats')   renderStats();
   if (tab === 'history') renderHistory();
+  if (tab === 'log') {
+    updateRaceDisplay();
+    if (document.getElementById('log-games-list').children.length === 0) addLogGame();
+  }
 }
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
@@ -213,107 +206,147 @@ function renderCharts(trendData) {
   }
 }
 
-// ── Log Match Form ────────────────────────────────────────────────────────────
-function selectWinner(player) {
-  formState.winner = player;
-  document.getElementById('winner-tony').className = 'toggle-btn' + (player === 'Tony' ? ' selected-tony' : '');
-  document.getElementById('winner-ian').className  = 'toggle-btn' + (player === 'Ian'  ? ' selected-ian'  : '');
+// ── Log Set Form ──────────────────────────────────────────────────────────────
+
+// Returns 'Tony', 'Ian', or null if game isn't finished yet
+function gameWinner(tonyPts, ianPts) {
+  if (isNaN(tonyPts) || isNaN(ianPts) || tonyPts === '' || ianPts === '') return null;
+  const hi = Math.max(tonyPts, ianPts), lo = Math.min(tonyPts, ianPts);
+  if (hi >= 11 && hi - lo >= 2) return tonyPts > ianPts ? 'Tony' : 'Ian';
+  return null;
 }
 
-function adjustSets(player, delta) {
-  if (player === 'tony') {
-    formState.tonySets = Math.max(0, formState.tonySets + delta);
-    document.getElementById('tony-sets-val').textContent = formState.tonySets;
+function getCurrentRace() {
+  let ian = 0, tony = 0;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    if (matches[i].ianBig || matches[i].tonyBig) break;
+    if (matches[i].winner === 'Ian') ian++; else tony++;
+  }
+  return { ian, tony };
+}
+
+function addLogGame() {
+  const list = document.getElementById('log-games-list');
+  const idx  = list.children.length;
+  const row  = document.createElement('div');
+  row.className = 'game-score-row';
+  row.dataset.idx = idx;
+  row.innerHTML = `
+    <input class="score-input tony-input" type="number" min="0" max="99" placeholder="—"
+      inputmode="numeric" oninput="updateLogTallies()">
+    <span class="score-vs">–</span>
+    <input class="score-input ian-input"  type="number" min="0" max="99" placeholder="—"
+      inputmode="numeric" oninput="updateLogTallies()">
+    <button class="remove-game-btn" onclick="removeLogGame(this)">✕</button>
+  `;
+  list.appendChild(row);
+  updateLogTallies();
+  row.querySelector('.tony-input').focus();
+}
+
+function removeLogGame(btn) {
+  btn.closest('.game-score-row').remove();
+  updateLogTallies();
+}
+
+function updateLogTallies() {
+  const rows = document.querySelectorAll('.game-score-row');
+  let tonyG = 0, ianG = 0;
+  const games = [];
+
+  rows.forEach(row => {
+    const tonyPts = parseInt(row.querySelector('.tony-input').value);
+    const ianPts  = parseInt(row.querySelector('.ian-input').value);
+    const tonyEl  = row.querySelector('.tony-input');
+    const ianEl   = row.querySelector('.ian-input');
+    const w = gameWinner(tonyPts, ianPts);
+
+    // Highlight winner side
+    tonyEl.classList.toggle('winner-tony', w === 'Tony');
+    tonyEl.classList.toggle('winner-ian',  w === 'Ian');
+    ianEl.classList.toggle('winner-tony',  w === 'Tony');
+    ianEl.classList.toggle('winner-ian',   w === 'Ian');
+
+    if (w === 'Tony') { tonyG++; games.push({ tonyPts, ianPts }); }
+    else if (w === 'Ian') { ianG++;  games.push({ tonyPts, ianPts }); }
+  });
+
+  document.getElementById('tally-tony-count').textContent = tonyG;
+  document.getElementById('tally-ian-count').textContent  = ianG;
+  document.getElementById('tally-tony-side').classList.toggle('leader', tonyG > ianG);
+  document.getElementById('tally-ian-side').classList.toggle('leader',  ianG  > tonyG);
+
+  // Set winner = first to 4 games
+  const setWinner = tonyG >= 4 ? 'Tony' : ianG >= 4 ? 'Ian' : null;
+  const banner = document.getElementById('set-winner-banner');
+  const btn    = document.getElementById('save-set-btn');
+
+  if (setWinner) {
+    const race = getCurrentRace();
+    const newRaceCount = setWinner === 'Ian' ? race.ian + 1 : race.tony + 1;
+    const bigOneMsg = newRaceCount >= 11 ? ' 🏆 BIG ONE!' : ` (${newRaceCount}/11)`;
+    banner.textContent = `${setWinner} wins the set!${bigOneMsg}`;
+    banner.className   = `set-winner-banner ${setWinner.toLowerCase()}`;
+    banner.style.display = 'block';
+    btn.disabled = false;
   } else {
-    formState.ianSets = Math.max(0, formState.ianSets + delta);
-    document.getElementById('ian-sets-val').textContent = formState.ianSets;
+    banner.style.display = 'none';
+    btn.disabled = true;
   }
 }
 
-function adjustBig(player, delta) {
-  if (player === 'tony') {
-    formState.tonyBig = Math.max(0, formState.tonyBig + delta);
-    document.getElementById('tony-big-val').textContent = formState.tonyBig;
-  } else {
-    formState.ianBig = Math.max(0, formState.ianBig + delta);
-    document.getElementById('ian-big-val').textContent = formState.ianBig;
-  }
+function resetLogForm() {
+  document.getElementById('log-games-list').innerHTML = '';
+  document.getElementById('tally-tony-count').textContent = '0';
+  document.getElementById('tally-ian-count').textContent  = '0';
+  document.getElementById('set-winner-banner').style.display = 'none';
+  document.getElementById('save-set-btn').disabled = true;
 }
 
-function toggleDetail() {
-  formState.showDetail = !formState.showDetail;
-  document.getElementById('detail-switch').classList.toggle('on', formState.showDetail);
-  const panel = document.getElementById('game-details');
-  panel.style.display = formState.showDetail ? 'block' : 'none';
-  if (formState.showDetail && formState.games.length === 0) addGame();
+function updateRaceDisplay() {
+  const race = getCurrentRace();
+  document.getElementById('race-tony-count').textContent = race.tony;
+  document.getElementById('race-ian-count').textContent  = race.ian;
+  document.getElementById('race-tony-side').classList.toggle('leader', race.tony > race.ian);
+  document.getElementById('race-ian-side').classList.toggle('leader',  race.ian  > race.tony);
 }
 
-function addGame() {
-  formState.games.push({ tonyPts: 11, ianPts: 9 });
-  renderGames();
-}
+function saveSet() {
+  const rows = document.querySelectorAll('.game-score-row');
+  const games = [];
+  let tonyG = 0, ianG = 0;
 
-function removeGame(i) {
-  formState.games.splice(i, 1);
-  renderGames();
-}
+  rows.forEach(row => {
+    const tonyPts = parseInt(row.querySelector('.tony-input').value);
+    const ianPts  = parseInt(row.querySelector('.ian-input').value);
+    const w = gameWinner(tonyPts, ianPts);
+    if (w) {
+      games.push({ tonyPts, ianPts });
+      if (w === 'Tony') tonyG++; else ianG++;
+    }
+  });
 
-function renderGames() {
-  document.getElementById('games-list').innerHTML = formState.games.map((g, i) => `
-    <div class="game-detail-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-        <div class="game-detail-title">Game ${i + 1}</div>
-        <button onclick="removeGame(${i})" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:18px">✕</button>
-      </div>
-      <div class="points-row">
-        <div class="points-input">
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:4px">Tony</div>
-          <input type="number" min="0" max="99" value="${g.tonyPts}"
-            oninput="formState.games[${i}].tonyPts=+this.value">
-        </div>
-        <div class="points-vs">vs</div>
-        <div class="points-input">
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:4px">Ian</div>
-          <input type="number" min="0" max="99" value="${g.ianPts}"
-            oninput="formState.games[${i}].ianPts=+this.value">
-        </div>
-      </div>
-    </div>
-  `).join('');
-}
+  const setWinner = tonyG >= 4 ? 'Tony' : ianG >= 4 ? 'Ian' : null;
+  if (!setWinner) { showToast('First to 4 games wins — keep playing!', true); return; }
 
-function resetForm() {
-  formState = { winner: null, tonySets: 0, ianSets: 0, tonyBig: 0, ianBig: 0, showDetail: false, games: [] };
-  document.getElementById('winner-tony').className = 'toggle-btn';
-  document.getElementById('winner-ian').className  = 'toggle-btn';
-  document.getElementById('tony-sets-val').textContent = '0';
-  document.getElementById('ian-sets-val').textContent  = '0';
-  document.getElementById('tony-big-val').textContent  = '0';
-  document.getElementById('ian-big-val').textContent   = '0';
-  document.getElementById('detail-switch').classList.remove('on');
-  document.getElementById('game-details').style.display = 'none';
-  document.getElementById('games-list').innerHTML = '';
-}
+  const race = getCurrentRace();
+  const ianBig  = (setWinner === 'Ian'  && race.ian  + 1 >= 11) ? 1 : 0;
+  const tonyBig = (setWinner === 'Tony' && race.tony + 1 >= 11) ? 1 : 0;
 
-function saveMatch() {
-  if (!formState.winner) { showToast('Pick a winner first', true); return; }
-  if (formState.tonySets === 0 && formState.ianSets === 0) { showToast('Enter at least one set', true); return; }
-
-  const match = {
-    id: Date.now().toString(),
+  matches.push({
+    id: String(Date.now()),
     timestamp: new Date().toISOString(),
-    winner: formState.winner,
-    tonySets: formState.tonySets,
-    ianSets:  formState.ianSets,
-    tonyBig:  formState.tonyBig,
-    ianBig:   formState.ianBig,
-    games:    formState.showDetail ? [...formState.games] : []
-  };
+    winner:   setWinner,
+    tonySets: tonyG,
+    ianSets:  ianG,
+    tonyBig, ianBig, games
+  });
 
-  matches.push(match);
   saveMatches(matches);
-  resetForm();
-  showToast('Match saved!');
+  resetLogForm();
+
+  const bigMsg = ianBig ? ' 🏆 Ian wins a Big One!' : tonyBig ? ' 🏆 Tony wins a Big One!' : '';
+  showToast(`${setWinner} wins! ${tonyG}–${ianG} games.${bigMsg}`);
   switchTab('stats');
 }
 

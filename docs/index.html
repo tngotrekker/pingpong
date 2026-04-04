@@ -87,72 +87,63 @@
     </div>
   </div>
 
-  <!-- ── LOG MATCH VIEW ── -->
+  <!-- ── LOG SET VIEW ── -->
   <div class="view" id="view-log">
     <div class="page-header">
-      <div class="page-title">Log Match</div>
+      <div class="page-title">Log Set</div>
     </div>
 
-    <div class="form-section">
-      <label class="form-label">Winner</label>
-      <div class="toggle-row">
-        <button class="toggle-btn" id="winner-tony" onclick="selectWinner('Tony')">Tony</button>
-        <button class="toggle-btn" id="winner-ian" onclick="selectWinner('Ian')">Ian</button>
-      </div>
-    </div>
-
-    <div class="form-section">
-      <label class="form-label">Sets</label>
-      <div class="stepper-row" style="margin-bottom:8px">
-        <span class="stepper-label">Tony</span>
-        <div class="stepper-controls">
-          <button class="stepper-btn" onclick="adjustSets('tony',-1)">−</button>
-          <span class="stepper-val" id="tony-sets-val">0</span>
-          <button class="stepper-btn" onclick="adjustSets('tony',1)">+</button>
+    <!-- Current Big One race -->
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-title">Big One Race (first to 11 sets)</div>
+      <div class="h2h">
+        <div class="h2h-player" id="race-tony-side">
+          <div class="name">Tony</div>
+          <div class="wins" id="race-tony-count" style="font-size:32px">0</div>
         </div>
-      </div>
-      <div class="stepper-row">
-        <span class="stepper-label">Ian</span>
-        <div class="stepper-controls">
-          <button class="stepper-btn" onclick="adjustSets('ian',-1)">−</button>
-          <span class="stepper-val" id="ian-sets-val">0</span>
-          <button class="stepper-btn" onclick="adjustSets('ian',1)">+</button>
+        <div class="h2h-divider">–</div>
+        <div class="h2h-player" id="race-ian-side">
+          <div class="name">Ian</div>
+          <div class="wins" id="race-ian-count" style="font-size:32px">0</div>
         </div>
       </div>
     </div>
 
-    <div class="form-section">
-      <label class="form-label">Big Ones (Tiebreaks Won)</label>
-      <div class="stepper-row" style="margin-bottom:8px">
-        <span class="stepper-label">Tony</span>
-        <div class="stepper-controls">
-          <button class="stepper-btn" onclick="adjustBig('tony',-1)">−</button>
-          <span class="stepper-val" id="tony-big-val">0</span>
-          <button class="stepper-btn" onclick="adjustBig('tony',1)">+</button>
-        </div>
+    <!-- Game score inputs -->
+    <div class="card">
+      <div class="card-title">Enter Game Scores</div>
+
+      <!-- Column headers -->
+      <div class="score-header">
+        <span class="score-player-label tony-color">Tony</span>
+        <span></span>
+        <span class="score-player-label ian-color">Ian</span>
+        <span></span>
       </div>
-      <div class="stepper-row">
-        <span class="stepper-label">Ian</span>
-        <div class="stepper-controls">
-          <button class="stepper-btn" onclick="adjustBig('ian',-1)">−</button>
-          <span class="stepper-val" id="ian-big-val">0</span>
-          <button class="stepper-btn" onclick="adjustBig('ian',1)">+</button>
-        </div>
-      </div>
+
+      <div id="log-games-list"></div>
+
+      <button class="add-game-btn" onclick="addLogGame()">+ Add Game</button>
     </div>
 
-    <div class="form-section">
-      <div class="detail-toggle" onclick="toggleDetail()">
-        <span>Log Game-by-Game Detail</span>
-        <div class="toggle-switch" id="detail-switch"></div>
+    <!-- Live tally -->
+    <div class="card" id="tally-card">
+      <div class="card-title">Games Won</div>
+      <div class="h2h">
+        <div class="h2h-player" id="tally-tony-side">
+          <div class="name">Tony</div>
+          <div class="wins" id="tally-tony-count" style="font-size:36px">0</div>
+        </div>
+        <div class="h2h-divider">–</div>
+        <div class="h2h-player" id="tally-ian-side">
+          <div class="name">Ian</div>
+          <div class="wins" id="tally-ian-count" style="font-size:36px">0</div>
+        </div>
       </div>
-      <div id="game-details" style="display:none">
-        <div id="games-list"></div>
-        <button class="sample-btn" onclick="addGame()" style="width:100%;text-align:center;padding:10px;margin-bottom:8px">+ Add Game</button>
-      </div>
+      <div id="set-winner-banner" style="display:none"></div>
     </div>
 
-    <button class="btn-primary" id="save-btn" onclick="saveMatch()">Save Match</button>
+    <button class="btn-primary" id="save-set-btn" onclick="saveSet()" disabled>Save Set</button>
   </div>
 
   <!-- ── HISTORY VIEW ── -->
