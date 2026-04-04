@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ping Pong">
+  <meta name="theme-color" content="#22c55e">
+  <title>Ngo Ping Pong</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+</head>
+<body>
+<div id="app">
+
+  <!-- ── STATS VIEW ── -->
+  <div class="view active" id="view-stats">
+    <div class="page-header">
+      <div class="page-title">🏓 Ngo Ping Pong</div>
+      <button class="sample-btn" onclick="loadSampleData()">Load Sample</button>
+    </div>
+
+    <!-- Head to Head -->
+    <div class="card">
+      <div class="card-title">Head to Head</div>
+      <div class="h2h">
+        <div class="h2h-player" id="h2h-tony">
+          <div class="name">Tony</div>
+          <div class="wins" id="tony-wins">0</div>
+        </div>
+        <div class="h2h-divider">vs</div>
+        <div class="h2h-player" id="h2h-ian">
+          <div class="name">Ian</div>
+          <div class="wins" id="ian-wins">0</div>
+        </div>
+      </div>
+      <div class="win-bar-wrap">
+        <div class="win-bar">
+          <div class="win-bar-fill win-bar-tony" id="tony-bar" style="width:50%"></div>
+          <div class="win-bar-fill win-bar-ian" id="ian-bar" style="width:50%"></div>
+        </div>
+        <div class="win-bar-labels">
+          <span class="win-bar-label" id="tony-pct">0%</span>
+          <span class="win-bar-label" id="ian-pct">0%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player stat cards -->
+    <div class="stats-grid">
+      <div class="player-card tony">
+        <div class="player-name">Tony</div>
+        <div class="stat-row"><span class="stat-label">Win Rate</span><span class="stat-val" id="tony-wr">—</span></div>
+        <div class="stat-row"><span class="stat-label">Streak</span><span class="stat-val" id="tony-streak">—</span></div>
+        <div class="stat-row"><span class="stat-label">Sets Won</span><span class="stat-val" id="tony-sets">—</span></div>
+        <div class="stat-row"><span class="stat-label">Big Ones</span><span class="stat-val" id="tony-big">—</span></div>
+        <div class="stat-row"><span class="stat-label">Avg Pts/Game</span><span class="stat-val" id="tony-ppg">—</span></div>
+      </div>
+      <div class="player-card ian">
+        <div class="player-name">Ian</div>
+        <div class="stat-row"><span class="stat-label">Win Rate</span><span class="stat-val" id="ian-wr">—</span></div>
+        <div class="stat-row"><span class="stat-label">Streak</span><span class="stat-val" id="ian-streak">—</span></div>
+        <div class="stat-row"><span class="stat-label">Sets Won</span><span class="stat-val" id="ian-sets">—</span></div>
+        <div class="stat-row"><span class="stat-label">Big Ones</span><span class="stat-val" id="ian-big">—</span></div>
+        <div class="stat-row"><span class="stat-label">Avg Pts/Game</span><span class="stat-val" id="ian-ppg">—</span></div>
+      </div>
+    </div>
+
+    <!-- Win Rate Chart -->
+    <div class="card">
+      <div class="card-title">Win Rate Over Time</div>
+      <div class="chart-wrap"><canvas id="winRateChart"></canvas></div>
+    </div>
+
+    <!-- Cumulative Wins Chart -->
+    <div class="card">
+      <div class="card-title">Cumulative Wins</div>
+      <div class="chart-wrap"><canvas id="cumulativeChart"></canvas></div>
+    </div>
+
+    <!-- Recent Matches -->
+    <div class="card">
+      <div class="card-title">Recent Matches</div>
+      <div id="recent-list"><div class="no-data">No matches yet</div></div>
+    </div>
+  </div>
+
+  <!-- ── LOG MATCH VIEW ── -->
+  <div class="view" id="view-log">
+    <div class="page-header">
+      <div class="page-title">Log Match</div>
+    </div>
+
+    <div class="form-section">
+      <label class="form-label">Winner</label>
+      <div class="toggle-row">
+        <button class="toggle-btn" id="winner-tony" onclick="selectWinner('Tony')">Tony</button>
+        <button class="toggle-btn" id="winner-ian" onclick="selectWinner('Ian')">Ian</button>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <label class="form-label">Sets</label>
+      <div class="stepper-row" style="margin-bottom:8px">
+        <span class="stepper-label">Tony</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" onclick="adjustSets('tony',-1)">−</button>
+          <span class="stepper-val" id="tony-sets-val">0</span>
+          <button class="stepper-btn" onclick="adjustSets('tony',1)">+</button>
+        </div>
+      </div>
+      <div class="stepper-row">
+        <span class="stepper-label">Ian</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" onclick="adjustSets('ian',-1)">−</button>
+          <span class="stepper-val" id="ian-sets-val">0</span>
+          <button class="stepper-btn" onclick="adjustSets('ian',1)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <label class="form-label">Big Ones (Tiebreaks Won)</label>
+      <div class="stepper-row" style="margin-bottom:8px">
+        <span class="stepper-label">Tony</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" onclick="adjustBig('tony',-1)">−</button>
+          <span class="stepper-val" id="tony-big-val">0</span>
+          <button class="stepper-btn" onclick="adjustBig('tony',1)">+</button>
+        </div>
+      </div>
+      <div class="stepper-row">
+        <span class="stepper-label">Ian</span>
+        <div class="stepper-controls">
+          <button class="stepper-btn" onclick="adjustBig('ian',-1)">−</button>
+          <span class="stepper-val" id="ian-big-val">0</span>
+          <button class="stepper-btn" onclick="adjustBig('ian',1)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="detail-toggle" onclick="toggleDetail()">
+        <span>Log Game-by-Game Detail</span>
+        <div class="toggle-switch" id="detail-switch"></div>
+      </div>
+      <div id="game-details" style="display:none">
+        <div id="games-list"></div>
+        <button class="sample-btn" onclick="addGame()" style="width:100%;text-align:center;padding:10px;margin-bottom:8px">+ Add Game</button>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="save-btn" onclick="saveMatch()">Save Match</button>
+  </div>
+
+  <!-- ── HISTORY VIEW ── -->
+  <div class="view" id="view-history">
+    <div class="page-header">
+      <div class="page-title">History</div>
+    </div>
+    <div id="history-list"><div class="empty-state"><div class="emoji">🏓</div><p>No matches yet.<br>Log your first match!</p></div></div>
+  </div>
+
+  <!-- ── TABS ── -->
+  <nav class="tabs">
+    <button class="tab active" onclick="switchTab('stats')" id="tab-stats">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+      </svg>
+      Stats
+    </button>
+    <button class="tab" onclick="switchTab('log')" id="tab-log">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      Log
+    </button>
+    <button class="tab" onclick="switchTab('history')" id="tab-history">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/>
+      </svg>
+      History
+    </button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
