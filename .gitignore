@@ -24,6 +24,11 @@ DerivedData/
 Pods/
 Podfile.lock
 
-# Node (for PWA)
+# Node (for PWA and Executive Assistant)
 node_modules/
 .env
+
+# Executive Assistant
+executive-assistant/data/*.db
+executive-assistant/data/*.db-wal
+executive-assistant/data/*.db-shm
