@@ -67,8 +67,27 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
 .stat-label { font-size: 11px; color: var(--text2); }
 .stat-val { font-size: 14px; font-weight: 600; }
 
+/* ── Scoreboard ── */
+.scoreboard { display: flex; flex-direction: column; gap: 0; }
+.sb-names { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.sb-name { font-size: 13px; font-weight: 700; }
+.sb-name.tony { color: var(--green); }
+.sb-name.ian  { color: var(--blue); }
+.sb-row { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--bg3); }
+.sb-row:last-child { border-bottom: none; }
+.sb-level { flex: 1; text-align: center; font-size: 11px; font-weight: 600; color: var(--text2);
+  text-transform: uppercase; letter-spacing: .07em; }
+.sb-val { font-size: 44px; font-weight: 800; line-height: 1; width: 80px; color: var(--text2); transition: color .3s; }
+.sb-val.tony { text-align: left; }
+.sb-val.ian  { text-align: right; }
+.sb-val.tony.leader { color: var(--green); }
+.sb-val.ian.leader  { color: var(--blue); }
+.sb-val.sm { font-size: 30px; }
+
 /* ── Charts ── */
-.chart-wrap { position: relative; height: 180px; margin-top: 4px; }
+.chart-section-label { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase;
+  letter-spacing: .1em; padding: 4px 4px 2px; margin-top: 4px; }
+.chart-wrap { position: relative; height: 160px; margin-top: 4px; }
 
 /* ── Recent matches ── */
 .match-item { display: flex; align-items: center; gap: 10px; padding: 10px 0;

@@ -9,10 +9,17 @@ function loadGames() {
 }
 function saveGames(g) { localStorage.setItem(STORAGE_KEY, JSON.stringify(g)); }
 
+// ── Pre-history Big Ones (won before data recording began) ────────────────────
+const HIST_TONY_BO = 1;  // Tony won the very first Big One
+const HIST_IAN_BO  = 1;  // Ian won the second Big One
+
 // ── State ─────────────────────────────────────────────────────────────────────
 let games = loadGames();
-let winRateChart   = null;
-let cumulativeChart = null;
+let winRateChart   = null;  // set win rate
+let cumulativeChart = null; // set cumulative
+let bigOneWRChart  = null;  let bigOneCumChart = null;
+let gameWRChart    = null;  let gameCumChart   = null;
+let pointsWRChart  = null;  let pointsCumChart = null;
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 function switchTab(tab) {
@@ -80,8 +87,14 @@ function calcStats() {
   const s = processGames(games);
   const tonySetWins = s.setHistory.filter(h =>  h.tonyWon).length;
   const ianSetWins  = s.setHistory.filter(h => !h.tonyWon).length;
+
+  // Total Big Ones including pre-history ones
+  const tonyBO = s.tonyBO + HIST_TONY_BO;
+  const ianBO  = s.ianBO  + HIST_IAN_BO;
+
   function pct(a, b) { return (a + b) ? Math.round((a / (a + b)) * 100) : 0; }
 
+  // Set-level streak
   let tonyStreak = 0, ianStreak = 0;
   for (let i = s.setHistory.length - 1; i >= 0; i--) {
     if (s.setHistory[i].tonyWon) tonyStreak++; else break;
@@ -90,47 +103,112 @@ function calcStats() {
     if (!s.setHistory[i].tonyWon) ianStreak++; else break;
   }
 
-  let tTot = 0, iTot = 0;
-  const trendData = s.setHistory.map((h, i) => {
-    if (h.tonyWon) tTot++; else iTot++;
+  // Avg games won per set (player-specific)
+  const totalSets = s.setHistory.length;
+  const tonyAvgGPS = totalSets ? (s.tonyTotalGames / totalSets).toFixed(1) : '—';
+  const ianAvgGPS  = totalSets ? (s.ianTotalGames  / totalSets).toFixed(1) : '—';
+
+  // Avg sets won per recorded Big One (excludes pre-history ones with no set data)
+  let tonySumSets = 0, ianSumSets = 0;
+  s.bigHistory.forEach(bh => {
+    const sh = s.setHistory.find(h => h.gameIdx === bh.gameIdx);
+    if (sh) { tonySumSets += sh.tonySW; ianSumSets += sh.ianSW; }
+  });
+  const recBOs = s.bigHistory.length;
+  const tonyAvgSPB = recBOs ? (tonySumSets / recBOs).toFixed(1) : '—';
+  const ianAvgSPB  = recBOs ? (ianSumSets  / recBOs).toFixed(1) : '—';
+
+  const gameCount = s.tonyTotalGames + s.ianTotalGames;
+
+  // ── Trend: Sets (one entry per completed set) ──
+  let stTony = 0, stIan = 0;
+  const setTrend = s.setHistory.map((h, i) => {
+    if (h.tonyWon) stTony++; else stIan++;
     return {
       label: `S${i + 1}`,
-      tonyWinRate: Math.round((tTot / (i + 1)) * 100),
-      ianWinRate:  Math.round((iTot / (i + 1)) * 100),
-      tonyCumWins: tTot, ianCumWins: iTot
+      tonyWR: Math.round((stTony / (i + 1)) * 100),
+      ianWR:  Math.round((stIan  / (i + 1)) * 100),
+      tonyCum: stTony, ianCum: stIan
     };
   });
 
-  const gameCount = s.tonyTotalGames + s.ianTotalGames;
+  // ── Trend: Big Ones (pre-history first, then recorded) ──
+  const bigOneTrend = (() => {
+    let tbTot = 0, ibTot = 0;
+    const entries = [];
+    // Historical: Tony wins B1, Ian wins B2
+    tbTot++;
+    entries.push({ label: 'B1', tonyWR: 100, ianWR: 0, tonyCum: tbTot, ianCum: ibTot });
+    ibTot++;
+    entries.push({ label: 'B2', tonyWR: pct(tbTot, ibTot), ianWR: pct(ibTot, tbTot), tonyCum: tbTot, ianCum: ibTot });
+    // Recorded
+    s.bigHistory.forEach((bh, i) => {
+      if (bh.tonyWon) tbTot++; else ibTot++;
+      const n = i + 3;
+      entries.push({ label: `B${n}`, tonyWR: pct(tbTot, ibTot), ianWR: pct(ibTot, tbTot), tonyCum: tbTot, ianCum: ibTot });
+    });
+    return entries;
+  })();
+
+  // ── Trend: Games & Points (one entry per individual game) ──
+  let tgTot = 0, igTot = 0, tpTot = 0, ipTot = 0;
+  const gameTrend = [], pointsTrend = [];
+  games.forEach((g, i) => {
+    const tonyWon = g.tonyPts > g.ianPts;
+    if (tonyWon) tgTot++; else igTot++;
+    tpTot += g.tonyPts; ipTot += g.ianPts;
+    const n = i + 1;
+    gameTrend.push({
+      label: `G${n}`,
+      tonyWR: Math.round((tgTot / n) * 100),
+      ianWR:  Math.round((igTot / n) * 100),
+      tonyCum: tgTot, ianCum: igTot
+    });
+    pointsTrend.push({
+      label: `G${n}`,
+      tonyWR: Math.round((tpTot / (tpTot + ipTot)) * 100),
+      ianWR:  Math.round((ipTot / (tpTot + ipTot)) * 100),
+      tonyCum: tpTot, ianCum: ipTot
+    });
+  });
+
   return {
-    total: games.length, totalSets: s.setHistory.length,
-    tonyWins: tonySetWins, ianWins: ianSetWins,
+    total: games.length, totalSets,
+    // Scoreboard values
+    tonySetWins, ianSetWins,
+    tonyGameWins: s.tonyTotalGames, ianGameWins: s.ianTotalGames,
+    tonyBO, ianBO,
+    // Win rates by level (includes historical for big ones)
     tonyPtsWinPct:   pct(s.tonyTotalPts,   s.ianTotalPts),
     ianPtsWinPct:    pct(s.ianTotalPts,    s.tonyTotalPts),
     tonyGamesWinPct: pct(s.tonyTotalGames, s.ianTotalGames),
     ianGamesWinPct:  pct(s.ianTotalGames,  s.tonyTotalGames),
     tonySetsWinPct:  pct(tonySetWins,      ianSetWins),
     ianSetsWinPct:   pct(ianSetWins,       tonySetWins),
-    tonyBigWinPct:   pct(s.tonyBO,         s.ianBO),
-    ianBigWinPct:    pct(s.ianBO,          s.tonyBO),
-    tonyPts: s.tonyTotalPts,   ianPts: s.ianTotalPts,
+    tonyBigWinPct:   pct(tonyBO,           ianBO),
+    ianBigWinPct:    pct(ianBO,            tonyBO),
+    tonyPts: s.tonyTotalPts, ianPts: s.ianTotalPts,
     tonyGamesWon: s.tonyTotalGames, ianGamesWon: s.ianTotalGames,
-    tonyBig: s.tonyBO, ianBig: s.ianBO, totalBig: s.tonyBO + s.ianBO,
+    // Current race/set state
     tonyRace: s.tonySW, ianRace: s.ianSW,
-    tonyGameRace: s.tonyGW, ianGameRace: s.ianGW,
+    // Player card stats
     tonyStreak, ianStreak,
-    tonyPpg: gameCount ? (s.tonyTotalPts / gameCount).toFixed(1) : '—',
-    ianPpg:  gameCount ? (s.ianTotalPts  / gameCount).toFixed(1) : '—',
-    trendData, setHistory: s.setHistory
+    tonyPpg:    gameCount ? (s.tonyTotalPts / gameCount).toFixed(1) : '—',
+    ianPpg:     gameCount ? (s.ianTotalPts  / gameCount).toFixed(1) : '—',
+    tonyAvgGPS, ianAvgGPS,
+    tonyAvgSPB, ianAvgSPB,
+    // Chart data
+    setTrend, bigOneTrend, gameTrend, pointsTrend,
+    setHistory: s.setHistory
   };
 }
 
 function renderStats() {
   const s = calcStats();
   if (!s) {
-    ['tony-wins','ian-wins','tony-pct','ian-pct',
-     'tony-wr','tony-streak','tony-sets','tony-big','tony-ppg',
-     'ian-wr','ian-streak','ian-sets','ian-big','ian-ppg'].forEach(id => {
+    ['sb-tony-big','sb-ian-big','sb-tony-sets','sb-ian-sets','sb-tony-games','sb-ian-games',
+     'tony-streak','tony-ppg','tony-avg-gps','tony-avg-spb',
+     'ian-streak','ian-ppg','ian-avg-gps','ian-avg-spb'].forEach(id => {
       const el = document.getElementById(id); if (el) el.textContent = '—';
     });
     document.getElementById('recent-list').innerHTML = '<div class="no-data">No games yet. Log your first session!</div>';
@@ -140,28 +218,35 @@ function renderStats() {
     return;
   }
 
-  // H2H header
-  document.getElementById('tony-wins').textContent = s.tonyWins;
-  document.getElementById('ian-wins').textContent  = s.ianWins;
-  document.getElementById('tony-pct').textContent  = s.tonySetsWinPct + '%';
-  document.getElementById('ian-pct').textContent   = s.ianSetsWinPct  + '%';
-  document.getElementById('tony-bar').style.width  = s.tonySetsWinPct + '%';
-  document.getElementById('ian-bar').style.width   = s.ianSetsWinPct  + '%';
-  document.getElementById('h2h-tony').classList.toggle('leader', s.tonyWins > s.ianWins);
-  document.getElementById('h2h-ian').classList.toggle('leader',  s.ianWins  > s.tonyWins);
+  // ── Scoreboard ──
+  const setEl = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
+  setEl('sb-tony-big',   s.tonyBO);
+  setEl('sb-ian-big',    s.ianBO);
+  setEl('sb-tony-sets',  s.tonySetWins);
+  setEl('sb-ian-sets',   s.ianSetWins);
+  setEl('sb-tony-games', s.tonyGameWins);
+  setEl('sb-ian-games',  s.ianGameWins);
+  // Leader highlight
+  ['big','sets','games'].forEach(lvl => {
+    const t = document.getElementById(`sb-tony-${lvl}`);
+    const i = document.getElementById(`sb-ian-${lvl}`);
+    const tv = +t?.textContent, iv = +i?.textContent;
+    t?.classList.toggle('leader', tv > iv);
+    i?.classList.toggle('leader', iv > tv);
+  });
 
-  // Win rates by level
+  // ── Win Rates by Level ──
   const bd = document.getElementById('winrates-breakdown');
   if (bd) {
     bd.innerHTML = [
       { label: 'Points',   tonyPct: s.tonyPtsWinPct,   ianPct: s.ianPtsWinPct,
-        tonyVal: `${s.tonyPts} pts`,      ianVal: `${s.ianPts} pts` },
+        tonyVal: `${s.tonyPts} pts`,       ianVal: `${s.ianPts} pts` },
       { label: 'Games',    tonyPct: s.tonyGamesWinPct,  ianPct: s.ianGamesWinPct,
-        tonyVal: `${s.tonyGamesWon} won`, ianVal: `${s.ianGamesWon} won` },
+        tonyVal: `${s.tonyGameWins} won`,  ianVal: `${s.ianGameWins} won` },
       { label: 'Sets',     tonyPct: s.tonySetsWinPct,   ianPct: s.ianSetsWinPct,
-        tonyVal: `${s.tonyWins} won`,     ianVal: `${s.ianWins} won` },
+        tonyVal: `${s.tonySetWins} won`,   ianVal: `${s.ianSetWins} won` },
       { label: 'Big Ones', tonyPct: s.tonyBigWinPct,    ianPct: s.ianBigWinPct,
-        tonyVal: `${s.tonyBig} won`,      ianVal: `${s.ianBig} won` }
+        tonyVal: `${s.tonyBO} won`,        ianVal: `${s.ianBO} won` }
     ].map(row => `
       <div class="wr-row">
         <div class="wr-label">${row.label}</div>
@@ -178,19 +263,17 @@ function renderStats() {
       </div>`).join('');
   }
 
-  // Player stat cards
-  document.getElementById('tony-wr').textContent     = s.tonySetsWinPct + '%';
-  document.getElementById('tony-streak').textContent = s.tonyStreak > 0 ? `🔥 ${s.tonyStreak}` : '—';
-  document.getElementById('tony-sets').textContent   = s.tonyWins;
-  document.getElementById('tony-big').textContent    = `${s.tonyBig} (${s.tonyRace}/11)`;
-  document.getElementById('tony-ppg').textContent    = s.tonyPpg;
-  document.getElementById('ian-wr').textContent      = s.ianSetsWinPct  + '%';
-  document.getElementById('ian-streak').textContent  = s.ianStreak > 0 ? `🔥 ${s.ianStreak}` : '—';
-  document.getElementById('ian-sets').textContent    = s.ianWins;
-  document.getElementById('ian-big').textContent     = `${s.ianBig} (${s.ianRace}/11)`;
-  document.getElementById('ian-ppg').textContent     = s.ianPpg;
+  // ── Player Stat Cards ──
+  setEl('tony-streak',   s.tonyStreak > 0 ? `🔥 ${s.tonyStreak}` : '—');
+  setEl('tony-ppg',      s.tonyPpg);
+  setEl('tony-avg-gps',  s.tonyAvgGPS);
+  setEl('tony-avg-spb',  s.tonyAvgSPB);
+  setEl('ian-streak',    s.ianStreak  > 0 ? `🔥 ${s.ianStreak}`  : '—');
+  setEl('ian-ppg',       s.ianPpg);
+  setEl('ian-avg-gps',   s.ianAvgGPS);
+  setEl('ian-avg-spb',   s.ianAvgSPB);
 
-  // Recent sets
+  // ── Recent Sets ──
   const recent = [...s.setHistory].reverse().slice(0, 5);
   document.getElementById('recent-list').innerHTML = recent.length
     ? recent.map(h => `
@@ -203,52 +286,95 @@ function renderStats() {
         </div>`).join('')
     : '<div class="no-data">No sets completed yet.</div>';
 
-  renderCharts(s.trendData);
+  renderCharts(s);
 }
 
-function renderCharts(trendData) {
-  const chartDefaults = {
+function renderCharts(s) {
+  const BASE = {
     responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 10 } } } },
     scales: {
-      x: { ticks: { color: '#64748b', font: { size: 10 }, maxTicksLimit: 8 }, grid: { color: '#1e293b' } },
-      y: { ticks: { color: '#64748b', font: { size: 10 } }, grid: { color: '#1e293b' } }
+      x: { ticks: { color: '#64748b', font: { size: 9 }, maxTicksLimit: 8 }, grid: { color: '#1e293b' } },
+      y: { ticks: { color: '#64748b', font: { size: 9 } }, grid: { color: '#1e293b' } }
     }
   };
-  const wrCtx = document.getElementById('winRateChart').getContext('2d');
-  if (winRateChart) winRateChart.destroy();
-  if (trendData && trendData.length > 1) {
-    winRateChart = new Chart(wrCtx, {
+  const PCT_Y = { ...BASE.scales.y, min: 0, max: 100, ticks: { ...BASE.scales.y.ticks, callback: v => v + '%' } };
+  const CUM_Y = { ...BASE.scales.y, min: 0 };
+  const NO_PT = { pointRadius: 0, pointHoverRadius: 3 };
+
+  function line(canvasId, labels, datasets, yScale, varRef) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return null;
+    if (varRef) varRef.destroy?.();
+    if (!labels || labels.length === 0) {
+      canvas.parentElement.innerHTML = '<div class="no-data">Not enough data</div>';
+      return null;
+    }
+    return new Chart(canvas.getContext('2d'), {
       type: 'line',
-      data: {
-        labels: trendData.map(d => d.label),
-        datasets: [
-          { label: 'Tony', data: trendData.map(d => d.tonyWinRate), borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.1)', tension: .3, fill: true, pointRadius: 2 },
-          { label: 'Ian',  data: trendData.map(d => d.ianWinRate),  borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,.1)', tension: .3, fill: true, pointRadius: 2 }
-        ]
-      },
-      options: { ...chartDefaults, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, min: 0, max: 100, ticks: { ...chartDefaults.scales.y.ticks, callback: v => v + '%' } } } }
+      data: { labels, datasets },
+      options: { ...BASE, scales: { ...BASE.scales, y: yScale } }
     });
-  } else {
-    wrCtx.canvas.parentElement.innerHTML = '<div class="no-data">Log 2+ sets to see trends</div>';
   }
-  const cumCtx = document.getElementById('cumulativeChart').getContext('2d');
-  if (cumulativeChart) cumulativeChart.destroy();
-  if (trendData && trendData.length > 0) {
-    cumulativeChart = new Chart(cumCtx, {
-      type: 'line',
-      data: {
-        labels: trendData.map(d => d.label),
-        datasets: [
-          { label: 'Tony', data: trendData.map(d => d.tonyCumWins), borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.05)', tension: .3, fill: true, pointRadius: 2 },
-          { label: 'Ian',  data: trendData.map(d => d.ianCumWins),  borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,.05)', tension: .3, fill: true, pointRadius: 2 }
-        ]
-      },
-      options: { ...chartDefaults, scales: { ...chartDefaults.scales, y: { ...chartDefaults.scales.y, min: 0, ticks: { ...chartDefaults.scales.y.ticks, stepSize: 1 } } } }
-    });
-  } else {
-    cumCtx.canvas.parentElement.innerHTML = '<div class="no-data">No sets yet</div>';
+
+  function ds(label, data, color, fill = false) {
+    return { label, data, borderColor: color,
+      backgroundColor: fill ? color.replace(')', ',.08)').replace('rgb', 'rgba') : 'transparent',
+      tension: .3, fill, ...NO_PT };
   }
+
+  if (!s) {
+    // Destroy all
+    [winRateChart, cumulativeChart, bigOneWRChart, bigOneCumChart,
+     gameWRChart, gameCumChart, pointsWRChart, pointsCumChart].forEach(c => c?.destroy());
+    winRateChart = cumulativeChart = bigOneWRChart = bigOneCumChart =
+    gameWRChart = gameCumChart = pointsWRChart = pointsCumChart = null;
+    return;
+  }
+
+  // ── Big One charts ──────────────────────────────────────────────────────────
+  const boLabels = s.bigOneTrend.map(d => d.label);
+  bigOneWRChart  = line('bigOneWRChart',  boLabels,
+    [ds('Tony', s.bigOneTrend.map(d => d.tonyWR), '#22c55e', true),
+     ds('Ian',  s.bigOneTrend.map(d => d.ianWR),  '#3b82f6', true)],
+    PCT_Y, bigOneWRChart);
+  bigOneCumChart = line('bigOneCumChart', boLabels,
+    [ds('Tony', s.bigOneTrend.map(d => d.tonyCum), '#22c55e', true),
+     ds('Ian',  s.bigOneTrend.map(d => d.ianCum),  '#3b82f6', true)],
+    CUM_Y, bigOneCumChart);
+
+  // ── Set charts ──────────────────────────────────────────────────────────────
+  const stLabels = s.setTrend.map(d => d.label);
+  winRateChart   = line('winRateChart',   stLabels,
+    [ds('Tony', s.setTrend.map(d => d.tonyWR), '#22c55e', true),
+     ds('Ian',  s.setTrend.map(d => d.ianWR),  '#3b82f6', true)],
+    PCT_Y, winRateChart);
+  cumulativeChart = line('cumulativeChart', stLabels,
+    [ds('Tony', s.setTrend.map(d => d.tonyCum), '#22c55e', true),
+     ds('Ian',  s.setTrend.map(d => d.ianCum),  '#3b82f6', true)],
+    CUM_Y, cumulativeChart);
+
+  // ── Game charts ─────────────────────────────────────────────────────────────
+  const gLabels = s.gameTrend.map(d => d.label);
+  gameWRChart    = line('gameWRChart',    gLabels,
+    [ds('Tony', s.gameTrend.map(d => d.tonyWR), '#22c55e', true),
+     ds('Ian',  s.gameTrend.map(d => d.ianWR),  '#3b82f6', true)],
+    PCT_Y, gameWRChart);
+  gameCumChart   = line('gameCumChart',   gLabels,
+    [ds('Tony', s.gameTrend.map(d => d.tonyCum), '#22c55e', true),
+     ds('Ian',  s.gameTrend.map(d => d.ianCum),  '#3b82f6', true)],
+    CUM_Y, gameCumChart);
+
+  // ── Points charts ───────────────────────────────────────────────────────────
+  const pLabels = s.pointsTrend.map(d => d.label);
+  pointsWRChart  = line('pointsWRChart',  pLabels,
+    [ds('Tony', s.pointsTrend.map(d => d.tonyWR), '#22c55e', true),
+     ds('Ian',  s.pointsTrend.map(d => d.ianWR),  '#3b82f6', true)],
+    PCT_Y, pointsWRChart);
+  pointsCumChart = line('pointsCumChart', pLabels,
+    [ds('Tony', s.pointsTrend.map(d => d.tonyCum), '#22c55e', true),
+     ds('Ian',  s.pointsTrend.map(d => d.ianCum),  '#3b82f6', true)],
+    CUM_Y, pointsCumChart);
 }
 
 // ── Log Games Form ────────────────────────────────────────────────────────────
