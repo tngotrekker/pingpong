@@ -208,6 +208,7 @@ function renderStats() {
   const s = calcStats();
   if (!s) {
     ['sb-tony-big','sb-ian-big','sb-tony-sets','sb-ian-sets','sb-tony-games','sb-ian-games',
+     'live-tony-sets','live-ian-sets','live-tony-games','live-ian-games',
      'tony-streak','tony-ppg','tony-avg-gps','tony-avg-spb',
      'ian-streak','ian-ppg','ian-avg-gps','ian-avg-spb'].forEach(id => {
       const el = document.getElementById(id); if (el) el.textContent = '—';
@@ -223,10 +224,22 @@ function renderStats() {
   const setEl = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
   setEl('sb-tony-big',   s.tonyBO);
   setEl('sb-ian-big',    s.ianBO);
-  setEl('sb-tony-sets',  s.tonyRace);   // sets won in current Big One
-  setEl('sb-ian-sets',   s.ianRace);
-  setEl('sb-tony-games', s.tonyGW);    // games won in current Set
-  setEl('sb-ian-games',  s.ianGW);
+  setEl('sb-tony-sets',  s.tonySetWins);
+  setEl('sb-ian-sets',   s.ianSetWins);
+  setEl('sb-tony-games', s.tonyGameWins);
+  setEl('sb-ian-games',  s.ianGameWins);
+  // Live "Current" card
+  setEl('live-tony-sets',  s.tonyRace);
+  setEl('live-ian-sets',   s.ianRace);
+  setEl('live-tony-games', s.tonyGW);
+  setEl('live-ian-games',  s.ianGW);
+  ['sets','games'].forEach(lvl => {
+    const t = document.getElementById(`live-tony-${lvl}`);
+    const i = document.getElementById(`live-ian-${lvl}`);
+    const tv = +t?.textContent, iv = +i?.textContent;
+    t?.classList.toggle('leader', tv > iv);
+    i?.classList.toggle('leader', iv > tv);
+  });
   // Leader highlight
   ['big','sets','games'].forEach(lvl => {
     const t = document.getElementById(`sb-tony-${lvl}`);
