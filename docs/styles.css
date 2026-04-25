@@ -76,7 +76,9 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
 .sb-row { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--bg3); }
 .sb-row:last-child { border-bottom: none; }
 .sb-level { flex: 1; text-align: center; font-size: 11px; font-weight: 600; color: var(--text2);
-  text-transform: uppercase; letter-spacing: .07em; }
+  text-transform: uppercase; letter-spacing: .07em; line-height: 1.4; }
+.sb-sublabel { font-size: 9px; font-weight: 500; color: var(--text2); opacity: 0.6;
+  text-transform: lowercase; letter-spacing: .04em; display: block; }
 .sb-val { font-size: 44px; font-weight: 800; line-height: 1; width: 80px; color: var(--text2); transition: color .3s; }
 .sb-val.tony { text-align: left; }
 .sb-val.ian  { text-align: right; }

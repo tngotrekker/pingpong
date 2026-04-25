@@ -189,8 +189,9 @@ function calcStats() {
     ianBigWinPct:    pct(ianBO,            tonyBO),
     tonyPts: s.tonyTotalPts, ianPts: s.ianTotalPts,
     tonyGamesWon: s.tonyTotalGames, ianGamesWon: s.ianTotalGames,
-    // Current race/set state
-    tonyRace: s.tonySW, ianRace: s.ianSW,
+    // Current race/set state (live in-progress counts)
+    tonyRace: s.tonySW, ianRace: s.ianSW,   // sets in current Big One
+    tonyGW: s.tonyGW,   ianGW:  s.ianGW,    // games in current Set
     // Player card stats
     tonyStreak, ianStreak,
     tonyPpg:    gameCount ? (s.tonyTotalPts / gameCount).toFixed(1) : '—',
@@ -222,10 +223,10 @@ function renderStats() {
   const setEl = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
   setEl('sb-tony-big',   s.tonyBO);
   setEl('sb-ian-big',    s.ianBO);
-  setEl('sb-tony-sets',  s.tonySetWins);
-  setEl('sb-ian-sets',   s.ianSetWins);
-  setEl('sb-tony-games', s.tonyGameWins);
-  setEl('sb-ian-games',  s.ianGameWins);
+  setEl('sb-tony-sets',  s.tonyRace);   // sets won in current Big One
+  setEl('sb-ian-sets',   s.ianRace);
+  setEl('sb-tony-games', s.tonyGW);    // games won in current Set
+  setEl('sb-ian-games',  s.ianGW);
   // Leader highlight
   ['big','sets','games'].forEach(lvl => {
     const t = document.getElementById(`sb-tony-${lvl}`);
