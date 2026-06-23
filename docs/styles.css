@@ -66,6 +66,9 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
 .stat-row:last-child { border-bottom: none; }
 .stat-label { font-size: 11px; color: var(--text2); }
 .stat-val { font-size: 14px; font-weight: 600; }
+.stat-group-label { font-size: 9px; font-weight: 700; color: var(--text2); text-transform: uppercase;
+  letter-spacing: .08em; opacity: .65; margin: 10px 0 2px; }
+.stat-group-label:first-of-type { margin-top: 2px; }
 
 /* ── Scoreboard ── */
 .scoreboard { display: flex; flex-direction: column; gap: 0; }
@@ -79,12 +82,23 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
   text-transform: uppercase; letter-spacing: .07em; line-height: 1.4; }
 .sb-sublabel { font-size: 9px; font-weight: 500; color: var(--text2); opacity: 0.6;
   text-transform: lowercase; letter-spacing: .04em; display: block; }
-.sb-val { font-size: 44px; font-weight: 800; line-height: 1; width: 80px; color: var(--text2); transition: color .3s; }
+.sb-val { font-size: 44px; font-weight: 800; line-height: 1; color: var(--text2); transition: color .3s; }
 .sb-val.tony { text-align: left; }
 .sb-val.ian  { text-align: right; }
 .sb-val.tony.leader { color: var(--green); }
 .sb-val.ian.leader  { color: var(--blue); }
 .sb-val.sm { font-size: 30px; }
+/* stacked value + lifetime sub-line */
+.sb-stack { width: 90px; display: flex; flex-direction: column; }
+.sb-stack.tony { align-items: flex-start; }
+.sb-stack.ian  { align-items: flex-end; }
+.sb-life { font-size: 11px; font-weight: 600; color: var(--text2); opacity: .8; margin-top: 4px; white-space: nowrap; }
+
+/* sync status dot */
+.sync-status { font-size: 9px; vertical-align: middle; margin-left: 4px; color: var(--text2); transition: color .3s; }
+.sync-status.synced  { color: var(--green); }
+.sync-status.offline { color: var(--yellow); }
+.sync-status.error   { color: var(--red); }
 
 /* ── Charts ── */
 .chart-section-label { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase;

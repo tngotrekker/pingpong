@@ -7,7 +7,77 @@ function loadGames() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
   catch { return []; }
 }
-function saveGames(g) { localStorage.setItem(STORAGE_KEY, JSON.stringify(g)); }
+// Persist locally (instant cache) and push to the cloud so every device stays in sync.
+function saveGames(g) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(g));
+  if (!cloud.applyingRemote) cloud.push(g);
+}
+
+// ── Cloud sync (Firestore) ────────────────────────────────────────────────────
+// One shared document holds the full games array; an onSnapshot listener keeps
+// all devices live. Falls back silently to local-only storage if unavailable.
+const FB_CONFIG = {
+  apiKey: 'AIzaSyBVNnJ_REFSb6Bdze7VpIEeTcJzPfKTVZk',
+  authDomain: 'ngo-ping-pong.firebaseapp.com',
+  projectId: 'ngo-ping-pong',
+  storageBucket: 'ngo-ping-pong.firebasestorage.app',
+  messagingSenderId: '200179556897',
+  appId: '1:200179556897:ios:6c86fd7691448f90cef960'
+};
+
+const cloud = {
+  doc: null,
+  applyingRemote: false,
+  ready: false,
+
+  init() {
+    if (typeof firebase === 'undefined' || !firebase.initializeApp) { this.status('offline'); return; }
+    try {
+      firebase.initializeApp(FB_CONFIG);
+      this.doc = firebase.firestore().collection('pingpong').doc('shared');
+      this.doc.onSnapshot(
+        snap => {
+          const data = snap.data();
+          if (snap.exists && data && Array.isArray(data.games)) {
+            this.applyingRemote = true;
+            games = data.games;
+            saveGames(games);          // refresh local cache only (push suppressed)
+            this.applyingRemote = false;
+            this.ready = true;
+            this.status('synced');
+            rerenderActive();
+          } else if (!snap.exists) {
+            this.push(games);          // first run — seed the shared doc from this device
+          }
+        },
+        () => this.status('error')
+      );
+    } catch (e) { this.status('error'); }
+  },
+
+  push(g) {
+    if (!this.doc) return;
+    this.doc.set({ games: g, updatedAt: Date.now() }).then(() => this.status('synced'))
+                                                      .catch(() => this.status('error'));
+  },
+
+  status(state) {
+    const el = document.getElementById('sync-status');
+    if (!el) return;
+    el.className = 'sync-status ' + state;
+    el.title = { synced: 'Synced live across devices', offline: 'Offline — saved on this device',
+                 error: 'Cloud unavailable — saved on this device' }[state] || '';
+  }
+};
+
+// Re-render whichever tab is currently visible (used when remote data arrives).
+function rerenderActive() {
+  const active = document.querySelector('.view.active');
+  if (!active) return;
+  if (active.id === 'view-stats')   renderStats();
+  if (active.id === 'view-history') renderHistory();
+  if (active.id === 'view-log')   { updateRaceDisplay(); updateLogTallies(); }
+}
 
 // ── Pre-history Big Ones (won before data recording began) ────────────────────
 const HIST_TONY_BO = 1;  // Tony won the very first Big One
@@ -94,14 +164,28 @@ function calcStats() {
 
   function pct(a, b) { return (a + b) ? Math.round((a / (a + b)) * 100) : 0; }
 
-  // Set-level streak
-  let tonyStreak = 0, ianStreak = 0;
-  for (let i = s.setHistory.length - 1; i >= 0; i--) {
-    if (s.setHistory[i].tonyWon) tonyStreak++; else break;
+  // ── Streaks (current trailing + longest in a row) ──
+  // seq: array of booleans, true = Tony won that game/set/big one
+  function streaks(seq) {
+    let tonyMax = 0, ianMax = 0, run = 0, who = null;
+    seq.forEach(t => {
+      run = (t === who) ? run + 1 : 1; who = t;
+      if (t) tonyMax = Math.max(tonyMax, run); else ianMax = Math.max(ianMax, run);
+    });
+    let tonyCur = 0, ianCur = 0;
+    for (let i = seq.length - 1; i >= 0 &&  seq[i]; i--) tonyCur++;
+    for (let i = seq.length - 1; i >= 0 && !seq[i]; i--) ianCur++;
+    return { tonyCur, ianCur, tonyMax, ianMax };
   }
-  for (let i = s.setHistory.length - 1; i >= 0; i--) {
-    if (!s.setHistory[i].tonyWon) ianStreak++; else break;
-  }
+
+  const gameSeq = games.map(g => g.tonyPts > g.ianPts);
+  const setSeq  = s.setHistory.map(h => h.tonyWon);
+  // Big Ones: pre-history B1 (Tony), B2 (Ian), then recorded big ones
+  const bigSeq  = [true, false, ...s.bigHistory.map(h => h.tonyWon)];
+
+  const gameStk = streaks(gameSeq);
+  const setStk  = streaks(setSeq);
+  const bigStk  = streaks(bigSeq);
 
   // Avg games won per set (player-specific)
   const totalSets = s.setHistory.length;
@@ -192,8 +276,13 @@ function calcStats() {
     // Current race/set state (live in-progress counts)
     tonyRace: s.tonySW, ianRace: s.ianSW,   // sets in current Big One
     tonyGW: s.tonyGW,   ianGW:  s.ianGW,    // games in current Set
-    // Player card stats
-    tonyStreak, ianStreak,
+    // Player card stats — current & max streaks at each level
+    tonyGameStreak: gameStk.tonyCur, ianGameStreak: gameStk.ianCur,
+    tonySetStreak:  setStk.tonyCur,  ianSetStreak:  setStk.ianCur,
+    tonyBigStreak:  bigStk.tonyCur,  ianBigStreak:  bigStk.ianCur,
+    tonyGameStreakMax: gameStk.tonyMax, ianGameStreakMax: gameStk.ianMax,
+    tonySetStreakMax:  setStk.tonyMax,  ianSetStreakMax:  setStk.ianMax,
+    tonyBigStreakMax:  bigStk.tonyMax,  ianBigStreakMax:  bigStk.ianMax,
     tonyPpg:    gameCount ? (s.tonyTotalPts / gameCount).toFixed(1) : '—',
     ianPpg:     gameCount ? (s.ianTotalPts  / gameCount).toFixed(1) : '—',
     tonyAvgGPS, ianAvgGPS,
@@ -209,8 +298,12 @@ function renderStats() {
   if (!s) {
     ['sb-tony-big','sb-ian-big','sb-tony-sets','sb-ian-sets','sb-tony-games','sb-ian-games',
      'live-tony-sets','live-ian-sets','live-tony-games','live-ian-games',
-     'tony-streak','tony-ppg','tony-avg-gps','tony-avg-spb',
-     'ian-streak','ian-ppg','ian-avg-gps','ian-avg-spb'].forEach(id => {
+     'tony-game-streak','tony-set-streak','tony-big-streak',
+     'tony-game-streak-max','tony-set-streak-max','tony-big-streak-max',
+     'tony-ppg','tony-avg-gps','tony-avg-spb',
+     'ian-game-streak','ian-set-streak','ian-big-streak',
+     'ian-game-streak-max','ian-set-streak-max','ian-big-streak-max',
+     'ian-ppg','ian-avg-gps','ian-avg-spb'].forEach(id => {
       const el = document.getElementById(id); if (el) el.textContent = '—';
     });
     document.getElementById('recent-list').innerHTML = '<div class="no-data">No games yet. Log your first session!</div>';
@@ -220,34 +313,28 @@ function renderStats() {
     return;
   }
 
-  // ── Scoreboard ──
+  // ── Live Scoreboard ──
   const setEl = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
-  setEl('sb-tony-big',   s.tonyBO);
-  setEl('sb-ian-big',    s.ianBO);
-  setEl('sb-tony-sets',  s.tonySetWins);
-  setEl('sb-ian-sets',   s.ianSetWins);
-  setEl('sb-tony-games', s.tonyGameWins);
-  setEl('sb-ian-games',  s.ianGameWins);
-  // Live "Current" card
-  setEl('live-tony-sets',  s.tonyRace);
-  setEl('live-ian-sets',   s.ianRace);
+  const lead = (tonyId, ianId, tv, iv) => {
+    document.getElementById(tonyId)?.classList.toggle('leader', tv > iv);
+    document.getElementById(ianId)?.classList.toggle('leader',  iv > tv);
+  };
+  // Big Ones — lifetime won (the live tally)
+  setEl('sb-tony-big', s.tonyBO);
+  setEl('sb-ian-big',  s.ianBO);
+  lead('sb-tony-big', 'sb-ian-big', s.tonyBO, s.ianBO);
+  // Sets — live in current Big One, lifetime beneath
+  setEl('live-tony-sets', s.tonyRace);
+  setEl('live-ian-sets',  s.ianRace);
+  setEl('sb-tony-sets', `${s.tonySetWins} lifetime`);
+  setEl('sb-ian-sets',  `${s.ianSetWins} lifetime`);
+  lead('live-tony-sets', 'live-ian-sets', s.tonyRace, s.ianRace);
+  // Games — live in current Set, lifetime beneath
   setEl('live-tony-games', s.tonyGW);
   setEl('live-ian-games',  s.ianGW);
-  ['sets','games'].forEach(lvl => {
-    const t = document.getElementById(`live-tony-${lvl}`);
-    const i = document.getElementById(`live-ian-${lvl}`);
-    const tv = +t?.textContent, iv = +i?.textContent;
-    t?.classList.toggle('leader', tv > iv);
-    i?.classList.toggle('leader', iv > tv);
-  });
-  // Leader highlight
-  ['big','sets','games'].forEach(lvl => {
-    const t = document.getElementById(`sb-tony-${lvl}`);
-    const i = document.getElementById(`sb-ian-${lvl}`);
-    const tv = +t?.textContent, iv = +i?.textContent;
-    t?.classList.toggle('leader', tv > iv);
-    i?.classList.toggle('leader', iv > tv);
-  });
+  setEl('sb-tony-games', `${s.tonyGameWins} lifetime`);
+  setEl('sb-ian-games',  `${s.ianGameWins} lifetime`);
+  lead('live-tony-games', 'live-ian-games', s.tonyGW, s.ianGW);
 
   // ── Win Rates by Level ──
   const bd = document.getElementById('winrates-breakdown');
@@ -278,11 +365,22 @@ function renderStats() {
   }
 
   // ── Player Stat Cards ──
-  setEl('tony-streak',   s.tonyStreak > 0 ? `🔥 ${s.tonyStreak}` : '—');
+  const cur = n => n > 0 ? `🔥 ${n}` : '—';
+  setEl('tony-game-streak', cur(s.tonyGameStreak));
+  setEl('tony-set-streak',  cur(s.tonySetStreak));
+  setEl('tony-big-streak',  cur(s.tonyBigStreak));
+  setEl('tony-game-streak-max', s.tonyGameStreakMax || '—');
+  setEl('tony-set-streak-max',  s.tonySetStreakMax  || '—');
+  setEl('tony-big-streak-max',  s.tonyBigStreakMax  || '—');
   setEl('tony-ppg',      s.tonyPpg);
   setEl('tony-avg-gps',  s.tonyAvgGPS);
   setEl('tony-avg-spb',  s.tonyAvgSPB);
-  setEl('ian-streak',    s.ianStreak  > 0 ? `🔥 ${s.ianStreak}`  : '—');
+  setEl('ian-game-streak', cur(s.ianGameStreak));
+  setEl('ian-set-streak',  cur(s.ianSetStreak));
+  setEl('ian-big-streak',  cur(s.ianBigStreak));
+  setEl('ian-game-streak-max', s.ianGameStreakMax || '—');
+  setEl('ian-set-streak-max',  s.ianSetStreakMax  || '—');
+  setEl('ian-big-streak-max',  s.ianBigStreakMax  || '—');
   setEl('ian-ppg',       s.ianPpg);
   setEl('ian-avg-gps',   s.ianAvgGPS);
   setEl('ian-avg-spb',   s.ianAvgSPB);
@@ -331,9 +429,14 @@ function renderCharts(s) {
     });
   }
 
+  // Hex (#rrggbb) → rgba so green/blue fills are translucent and overlap is visible
+  function hexToRgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  }
   function ds(label, data, color, fill = false) {
     return { label, data, borderColor: color,
-      backgroundColor: fill ? color.replace(')', ',.08)').replace('rgb', 'rgba') : 'transparent',
+      backgroundColor: fill ? hexToRgba(color, 0.35) : 'transparent',
       tension: .3, fill, ...NO_PT };
   }
 
@@ -550,7 +653,8 @@ function renderHistory() {
 
   const entries = [...byDate.entries()].reverse();
   list.innerHTML = entries.map(([day, dayGames]) => {
-    const gamesHtml = dayGames.map(({ g, idx }) => {
+    // Most recent game first within each day
+    const gamesHtml = [...dayGames].reverse().map(({ g, idx }) => {
       const tonyWon = g.tonyPts > g.ianPts;
       const setInfo = setByIdx[idx];
       const bigInfo = bigByIdx[idx];
@@ -850,3 +954,4 @@ if (games.length === 0) {
   saveGames(games);
 }
 renderStats();
+cloud.init();   // connect live sync; remote data (if any) overrides local on arrival

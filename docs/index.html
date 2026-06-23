@@ -22,49 +22,50 @@
       <button class="sample-btn" onclick="loadSampleData()">Load Data</button>
     </div>
 
-    <!-- Scoreboard -->
+    <!-- Live Scoreboard -->
     <div class="card">
-      <div class="card-title">Scoreboard</div>
+      <div class="card-title">Scoreboard <span id="sync-status" class="sync-status" title="Sync status">●</span></div>
       <div class="scoreboard">
         <div class="sb-names">
           <span class="sb-name tony">Tony</span>
           <span class="sb-name ian">Ian</span>
         </div>
-        <div class="sb-row">
-          <span class="sb-val tony" id="sb-tony-big">—</span>
-          <span class="sb-level">Big Ones<br><span class="sb-sublabel">cumulative</span></span>
-<span class="sb-val ian" id="sb-ian-big">—</span>
-        </div>
-        <div class="sb-row sb-row-sets">
-          <span class="sb-val tony sm" id="sb-tony-sets">—</span>
-          <span class="sb-level">Sets<br><span class="sb-sublabel">cumulative</span></span>
-<span class="sb-val ian sm" id="sb-ian-sets">—</span>
-        </div>
-        <div class="sb-row sb-row-games">
-          <span class="sb-val tony sm" id="sb-tony-games">—</span>
-          <span class="sb-level">Games<br><span class="sb-sublabel">cumulative</span></span>
-<span class="sb-val ian sm" id="sb-ian-games">—</span>
-        </div>
-      </div>
-    </div>
 
-    <!-- Current Big One (live) -->
-    <div class="card">
-      <div class="card-title">Current Big One</div>
-      <div class="scoreboard">
-        <div class="sb-names">
-          <span class="sb-name tony">Tony</span>
-          <span class="sb-name ian">Ian</span>
+        <!-- Big Ones: lifetime won -->
+        <div class="sb-row">
+          <div class="sb-stack tony">
+            <span class="sb-val tony" id="sb-tony-big">—</span>
+          </div>
+          <span class="sb-level">Big Ones<br><span class="sb-sublabel">won — live</span></span>
+          <div class="sb-stack ian">
+            <span class="sb-val ian" id="sb-ian-big">—</span>
+          </div>
         </div>
+
+        <!-- Sets: live in current Big One, lifetime below -->
         <div class="sb-row sb-row-sets">
-          <span class="sb-val tony" id="live-tony-sets">—</span>
-          <span class="sb-level">Sets<br><span class="sb-sublabel">first to 11</span></span>
-<span class="sb-val ian" id="live-ian-sets">—</span>
+          <div class="sb-stack tony">
+            <span class="sb-val tony sm" id="live-tony-sets">—</span>
+            <span class="sb-life" id="sb-tony-sets">—</span>
+          </div>
+          <span class="sb-level">Sets<br><span class="sb-sublabel">this big one · first to 11</span></span>
+          <div class="sb-stack ian">
+            <span class="sb-val ian sm" id="live-ian-sets">—</span>
+            <span class="sb-life" id="sb-ian-sets">—</span>
+          </div>
         </div>
+
+        <!-- Games: live in current Set, lifetime below -->
         <div class="sb-row sb-row-games">
-          <span class="sb-val tony sm" id="live-tony-games">—</span>
-          <span class="sb-level">Games<br><span class="sb-sublabel">first to 4 · current set</span></span>
-<span class="sb-val ian sm" id="live-ian-games">—</span>
+          <div class="sb-stack tony">
+            <span class="sb-val tony sm" id="live-tony-games">—</span>
+            <span class="sb-life" id="sb-tony-games">—</span>
+          </div>
+          <span class="sb-level">Games<br><span class="sb-sublabel">this set · first to 4</span></span>
+          <div class="sb-stack ian">
+            <span class="sb-val ian sm" id="live-ian-games">—</span>
+            <span class="sb-life" id="sb-ian-games">—</span>
+          </div>
         </div>
       </div>
     </div>
@@ -79,14 +80,30 @@
     <div class="stats-grid">
       <div class="player-card tony">
         <div class="player-name">Tony</div>
-        <div class="stat-row"><span class="stat-label">Streak</span><span class="stat-val" id="tony-streak">—</span></div>
+        <div class="stat-group-label">Current Streak</div>
+        <div class="stat-row"><span class="stat-label">Game Streak</span><span class="stat-val" id="tony-game-streak">—</span></div>
+        <div class="stat-row"><span class="stat-label">Set Streak</span><span class="stat-val" id="tony-set-streak">—</span></div>
+        <div class="stat-row"><span class="stat-label">Big Ones Streak</span><span class="stat-val" id="tony-big-streak">—</span></div>
+        <div class="stat-group-label">Longest In A Row</div>
+        <div class="stat-row"><span class="stat-label">Max Game Streak</span><span class="stat-val" id="tony-game-streak-max">—</span></div>
+        <div class="stat-row"><span class="stat-label">Max Set Streak</span><span class="stat-val" id="tony-set-streak-max">—</span></div>
+        <div class="stat-row"><span class="stat-label">Max Big Ones Streak</span><span class="stat-val" id="tony-big-streak-max">—</span></div>
+        <div class="stat-group-label">Averages</div>
         <div class="stat-row"><span class="stat-label">Pts/Game</span><span class="stat-val" id="tony-ppg">—</span></div>
         <div class="stat-row"><span class="stat-label">Games/Set</span><span class="stat-val" id="tony-avg-gps">—</span></div>
         <div class="stat-row"><span class="stat-label">Sets/Big One</span><span class="stat-val" id="tony-avg-spb">—</span></div>
       </div>
       <div class="player-card ian">
         <div class="player-name">Ian</div>
-        <div class="stat-row"><span class="stat-label">Streak</span><span class="stat-val" id="ian-streak">—</span></div>
+        <div class="stat-group-label">Current Streak</div>
+        <div class="stat-row"><span class="stat-label">Game Streak</span><span class="stat-val" id="ian-game-streak">—</span></div>
+        <div class="stat-row"><span class="stat-label">Set Streak</span><span class="stat-val" id="ian-set-streak">—</span></div>
+        <div class="stat-row"><span class="stat-label">Big Ones Streak</span><span class="stat-val" id="ian-big-streak">—</span></div>
+        <div class="stat-group-label">Longest In A Row</div>
+        <div class="stat-row"><span class="stat-label">Max Game Streak</span><span class="stat-val" id="ian-game-streak-max">—</span></div>
+        <div class="stat-row"><span class="stat-label">Max Set Streak</span><span class="stat-val" id="ian-set-streak-max">—</span></div>
+        <div class="stat-row"><span class="stat-label">Max Big Ones Streak</span><span class="stat-val" id="ian-big-streak-max">—</span></div>
+        <div class="stat-group-label">Averages</div>
         <div class="stat-row"><span class="stat-label">Pts/Game</span><span class="stat-val" id="ian-ppg">—</span></div>
         <div class="stat-row"><span class="stat-label">Games/Set</span><span class="stat-val" id="ian-avg-gps">—</span></div>
         <div class="stat-row"><span class="stat-label">Sets/Big One</span><span class="stat-val" id="ian-avg-spb">—</span></div>
@@ -237,6 +254,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
