@@ -262,15 +262,8 @@ function calcStats() {
     tonySetWins, ianSetWins,
     tonyGameWins: s.tonyTotalGames, ianGameWins: s.ianTotalGames,
     tonyBO, ianBO,
-    // Win rates by level (includes historical for big ones)
-    tonyPtsWinPct:   pct(s.tonyTotalPts,   s.ianTotalPts),
-    ianPtsWinPct:    pct(s.ianTotalPts,    s.tonyTotalPts),
-    tonyGamesWinPct: pct(s.tonyTotalGames, s.ianTotalGames),
-    ianGamesWinPct:  pct(s.ianTotalGames,  s.tonyTotalGames),
-    tonySetsWinPct:  pct(tonySetWins,      ianSetWins),
-    ianSetsWinPct:   pct(ianSetWins,       tonySetWins),
-    tonyBigWinPct:   pct(tonyBO,           ianBO),
-    ianBigWinPct:    pct(ianBO,            tonyBO),
+    // Win rates by level are formatted at render time (see `share`), so each
+    // level can carry its own decimal precision.
     tonyPts: s.tonyTotalPts, ianPts: s.ianTotalPts,
     tonyGamesWon: s.tonyTotalGames, ianGamesWon: s.ianTotalGames,
     // Current race/set state (live in-progress counts)
@@ -339,17 +332,22 @@ function renderStats() {
   // ── Win Rates by Level ──
   const bd = document.getElementById('winrates-breakdown');
   if (bd) {
-    // Points win rate to 3 decimals — points are so numerous the edge hides in the rounding
-    const ptTot = s.tonyPts + s.ianPts;
-    const ptPct = a => ptTot ? (a / ptTot * 100).toFixed(3) : '0.000';
+    // Share of the level, to `dp` decimals. Points and games are numerous
+    // enough to warrant thousandths; sets and big ones read cleaner at
+    // hundredths, where one result still moves the number visibly.
+    const share = (a, b, dp) => (a + b) ? (a / (a + b) * 100).toFixed(dp) : (0).toFixed(dp);
     bd.innerHTML = [
-      { label: 'Points',   tonyPct: ptPct(s.tonyPts),   ianPct: ptPct(s.ianPts),
+      { label: 'Points',   tonyPct: share(s.tonyPts, s.ianPts, 3),
+                           ianPct:  share(s.ianPts, s.tonyPts, 3),
         tonyVal: `${s.tonyPts} pts`,       ianVal: `${s.ianPts} pts` },
-      { label: 'Games',    tonyPct: s.tonyGamesWinPct,  ianPct: s.ianGamesWinPct,
+      { label: 'Games',    tonyPct: share(s.tonyGameWins, s.ianGameWins, 3),
+                           ianPct:  share(s.ianGameWins, s.tonyGameWins, 3),
         tonyVal: `${s.tonyGameWins} won`,  ianVal: `${s.ianGameWins} won` },
-      { label: 'Sets',     tonyPct: s.tonySetsWinPct,   ianPct: s.ianSetsWinPct,
+      { label: 'Sets',     tonyPct: share(s.tonySetWins, s.ianSetWins, 2),
+                           ianPct:  share(s.ianSetWins, s.tonySetWins, 2),
         tonyVal: `${s.tonySetWins} won`,   ianVal: `${s.ianSetWins} won` },
-      { label: 'Big Ones', tonyPct: s.tonyBigWinPct,    ianPct: s.ianBigWinPct,
+      { label: 'Big Ones', tonyPct: share(s.tonyBO, s.ianBO, 2),
+                           ianPct:  share(s.ianBO, s.tonyBO, 2),
         tonyVal: `${s.tonyBO} won`,        ianVal: `${s.ianBO} won` }
     ].map(row => `
       <div class="wr-row">
