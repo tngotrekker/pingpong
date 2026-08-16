@@ -339,8 +339,11 @@ function renderStats() {
   // ── Win Rates by Level ──
   const bd = document.getElementById('winrates-breakdown');
   if (bd) {
+    // Points win rate to 3 decimals — points are so numerous the edge hides in the rounding
+    const ptTot = s.tonyPts + s.ianPts;
+    const ptPct = a => ptTot ? (a / ptTot * 100).toFixed(3) : '0.000';
     bd.innerHTML = [
-      { label: 'Points',   tonyPct: s.tonyPtsWinPct,   ianPct: s.ianPtsWinPct,
+      { label: 'Points',   tonyPct: ptPct(s.tonyPts),   ianPct: ptPct(s.ianPts),
         tonyVal: `${s.tonyPts} pts`,       ianVal: `${s.ianPts} pts` },
       { label: 'Games',    tonyPct: s.tonyGamesWinPct,  ianPct: s.ianGamesWinPct,
         tonyVal: `${s.tonyGameWins} won`,  ianVal: `${s.ianGameWins} won` },

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ping-pong-v2';
+const CACHE_NAME = 'ping-pong-v3';
 const ASSETS = [
   '/',
   '/index.html',
