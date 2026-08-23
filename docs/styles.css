@@ -194,6 +194,10 @@ body { background: var(--bg); color: var(--text); display: flex; flex-direction:
 .sample-btn { font-size: 12px; color: var(--text2); background: var(--bg2);
   border: 1px solid var(--border); padding: 6px 12px; border-radius: 99px; cursor: pointer; }
 .sample-btn:hover { color: var(--text); }
+/* Destructive action — muted by default, unmistakably red on contact */
+.sample-btn.danger { color: var(--text2); opacity: .55; }
+.sample-btn.danger:hover,
+.sample-btn.danger:active { color: var(--red); border-color: var(--red); opacity: 1; }
 
 /* ── Log Set ── */
 .score-header { display: grid; grid-template-columns: 1fr 20px 1fr 32px;

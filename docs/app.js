@@ -26,6 +26,7 @@ const FB_CONFIG = {
 };
 
 const cloud = {
+  col: null,
   doc: null,
   applyingRemote: false,
   ready: false,
@@ -34,7 +35,8 @@ const cloud = {
     if (typeof firebase === 'undefined' || !firebase.initializeApp) { this.status('offline'); return; }
     try {
       firebase.initializeApp(FB_CONFIG);
-      this.doc = firebase.firestore().collection('pingpong').doc('shared');
+      this.col = firebase.firestore().collection('pingpong');
+      this.doc = this.col.doc('shared');
       this.doc.onSnapshot(
         snap => {
           const data = snap.data();
@@ -59,6 +61,18 @@ const cloud = {
     if (!this.doc) return;
     this.doc.set({ games: g, updatedAt: Date.now() }).then(() => this.status('synced'))
                                                       .catch(() => this.status('error'));
+  },
+
+  // Copy the current games to a timestamped backup doc before anything
+  // destructive, so an accidental wipe can always be rolled back.
+  // Resolves true only if the backup is safely stored.
+  snapshot(g, reason) {
+    if (!g || !g.length) return Promise.resolve(true);   // nothing worth saving
+    if (!this.col) return Promise.resolve(false);        // offline — cannot protect
+    const id = 'backup_' + new Date().toISOString().replace(/[:.]/g, '-');
+    return this.col.doc(id)
+      .set({ games: g, count: g.length, reason: reason || 'manual', updatedAt: Date.now() })
+      .then(() => true).catch(() => false);
   },
 
   status(state) {
@@ -917,11 +931,34 @@ const REAL_GAME_DATA = [
   {"id":"1775274973000","timestamp":"2026-04-03T20:56:13","tonyPts":7,"ianPts":11}
 ];
 
-function loadSampleData() {
-  if (games.length > 0 && !confirm('Replace all data with recorded game history?')) return;
+// DESTRUCTIVE: overwrites every game on every synced device with the built-in
+// starter set. Only ever needed to seed an empty app, so when real data exists
+// it demands a typed confirmation and refuses to proceed without a cloud
+// snapshot to roll back to. Fails closed — anything unexpected cancels.
+async function loadSampleData() {
+  if (games.length > 0) {
+    const seedEnd = REAL_GAME_DATA[REAL_GAME_DATA.length - 1].timestamp.split('T')[0];
+    const typed = prompt(
+      `⚠️ DELETE ALL ${games.length} GAMES?\n\n` +
+      `This erases the shared history on EVERY synced device and replaces it ` +
+      `with the ${REAL_GAME_DATA.length}-game starter set (ending ${seedEnd}).\n\n` +
+      `You almost certainly do not want this.\n\n` +
+      `Type  REPLACE  to confirm:`
+    );
+    if (typed !== 'REPLACE') { showToast('Cancelled — nothing changed'); return; }
+
+    showToast('Backing up first…');
+    const safe = await cloud.snapshot(games, 'pre-reset');
+    if (!safe) {
+      alert('Could not save a backup to the cloud, so the reset was cancelled.\n\n' +
+            'Nothing has changed. Reconnect and try again if you really meant to.');
+      showToast('Cancelled — backup failed', true);
+      return;
+    }
+  }
   games = JSON.parse(JSON.stringify(REAL_GAME_DATA));
   saveGames(games);
-  showToast('216 games loaded!');
+  showToast(`${games.length} starter games loaded`);
   renderStats();
 }
 
