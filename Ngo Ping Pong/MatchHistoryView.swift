@@ -4,6 +4,11 @@ struct MatchHistoryView: View {
     @ObservedObject var viewModel: PingPongViewModel
     @State private var selectedMatch: MatchRecord?
 
+    /// Most recent match at the top, whatever order they are stored in.
+    private var newestFirst: [MatchRecord] {
+        viewModel.matches.sorted { $0.timestamp > $1.timestamp }
+    }
+
     var body: some View {
         NavigationStack {
             VStack {
@@ -32,14 +37,15 @@ struct MatchHistoryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
                     List {
-                        ForEach(viewModel.matches) { match in
+                        ForEach(newestFirst) { match in
                             NavigationLink(destination: MatchDetailView(match: match)) {
                                 MatchRowView(match: match)
                             }
                         }
                         .onDelete { indices in
-                            for index in indices {
-                                viewModel.deleteMatch(viewModel.matches[index].id)
+                            let shown = newestFirst
+                            for id in indices.map({ shown[$0].id }) {
+                                viewModel.deleteMatch(id)
                             }
                         }
                     }
@@ -124,6 +130,11 @@ struct StatBadge: View {
 struct MatchDetailView: View {
     let match: MatchRecord
 
+    /// Last game played at the top.
+    private var gamesNewestFirst: [GameRecord] {
+        match.games.sorted { ($0.setNumber, $0.gameNumber) > ($1.setNumber, $1.gameNumber) }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -186,7 +197,7 @@ struct MatchDetailView: View {
                             .font(.headline)
 
                         VStack(spacing: 8) {
-                            ForEach(match.games) { game in
+                            ForEach(gamesNewestFirst) { game in
                                 GameBreakdownRow(game: game, p1Name: match.p1Name, p2Name: match.p2Name)
                             }
                         }

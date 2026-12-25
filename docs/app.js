@@ -14,6 +14,12 @@ function pacificDay(t) {
   if (typeof t === 'string' && !hasZone(t)) return t.slice(0, 10);
   return pacificDayFmt.format(new Date(t));
 }
+// Pacific wall-clock 'YYYY-MM-DD HH:MM:SS' for a saved timestamp; sorts as text.
+const pacificClockFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: PACIFIC,
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function pacificClock(ts) {
+  return hasZone(ts) ? pacificClockFmt.format(new Date(ts)) : ts.slice(0, 19).replace('T', ' ');
+}
 // Label a 'YYYY-MM-DD' day. Formatted in UTC so no zone can shift the date.
 function dayLabel(day, opts) {
   return new Date(day + 'T00:00:00Z').toLocaleDateString([], { ...opts, timeZone: 'UTC' });
@@ -761,15 +767,18 @@ function renderHistory() {
   games.forEach((g, idx) => {
     const day = pacificDay(g.timestamp);
     if (!byDate.has(day)) byDate.set(day, []);
-    byDate.get(day).push({ g, idx });
+    byDate.get(day).push({ g, idx, clock: pacificClock(g.timestamp) });
   });
 
   const SVG_TRASH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
 
-  const entries = [...byDate.entries()].reverse();
+  // Newest day first, whatever order the games are stored in
+  const entries = [...byDate.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   list.innerHTML = entries.map(([day, dayGames]) => {
-    // Most recent game first within each day
-    const gamesHtml = [...dayGames].reverse().map(({ g, idx }) => {
+    // Most recent game first within each day. Games saved together share a
+    // timestamp, so the later-entered one counts as more recent.
+    const newestFirst = [...dayGames].sort((a, b) => b.clock.localeCompare(a.clock) || b.idx - a.idx);
+    const gamesHtml = newestFirst.map(({ g, idx }) => {
       const tonyWon = g.tonyPts > g.ianPts;
       const setInfo = setByIdx[idx];
       const bigInfo = bigByIdx[idx];
