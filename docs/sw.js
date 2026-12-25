@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ping-pong-v4';
+const CACHE_NAME = 'ping-pong-v5';
 
 // Relative paths — the app is served from /pingpong/, not the domain root.
 // Absolute '/app.js' etc. 404 there, which made cache.addAll() reject and the

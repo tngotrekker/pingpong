@@ -300,7 +300,91 @@ function calcStats() {
   };
 }
 
+// ── Points by day ─────────────────────────────────────────────────────────────
+const PREV_DAYS = 3;   // earlier days played to show beneath today
+
+// Point totals per calendar day, in this device's time zone: today (even if
+// empty), then the most recent earlier days with games, newest first. Saved
+// timestamps are UTC, so group by local date, not the ISO string.
+function calcDailyPoints(gameList, now = new Date()) {
+  const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = dayStart(now);
+  const days = new Map([[today, { day: today, count: 0, tonyPts: 0, ianPts: 0 }]]);
+  gameList.forEach(g => {
+    const day = dayStart(new Date(g.timestamp));
+    if (!days.has(day)) days.set(day, { day, count: 0, tonyPts: 0, ianPts: 0 });
+    const t = days.get(day);
+    t.count++;
+    t.tonyPts += (g.tonyPts || 0);
+    t.ianPts  += (g.ianPts  || 0);
+  });
+  const previous = [...days.values()].filter(d => d.day < today)
+    .sort((a, b) => b.day - a.day).slice(0, PREV_DAYS);
+  return { today: days.get(today), previous };
+}
+
+let dailyRenderedOn = '';   // the day the card was last drawn for
+function renderDailyPoints() {
+  const now = new Date();
+  dailyRenderedOn = now.toDateString();
+  const el = document.getElementById('daily-points');
+  if (!el) return;
+  const { today: t, previous } = calcDailyPoints(games, now);
+  // Ian's share is the remainder, so the two rounded figures always total 100.
+  const tonyPct = d => (d.tonyPts / ((d.tonyPts + d.ianPts) || 1) * 100).toFixed(1);
+  const ianPct  = d => (100 - tonyPct(d)).toFixed(1);
+  const gamesLabel = n => `${n} game${n === 1 ? '' : 's'}`;
+  const bar = d => `
+    <div class="wr-bar">
+      <div class="wr-fill-tony" style="width:${tonyPct(d)}%"></div>
+      <div class="wr-fill-ian"  style="width:${ianPct(d)}%"></div>
+    </div>`;
+
+  const todayHtml = t.count ? `
+    <div class="today-row">
+      <span class="sb-val tony sm ${t.tonyPts > t.ianPts ? 'leader' : ''}">${tonyPct(t)}%</span>
+      <span class="sb-level">Today<br><span class="sb-sublabel">${gamesLabel(t.count)}</span></span>
+      <span class="sb-val ian sm ${t.ianPts > t.tonyPts ? 'leader' : ''}">${ianPct(t)}%</span>
+    </div>
+    ${bar(t)}
+    <div class="today-row today-sub">
+      <span>${t.tonyPts} pts</span>
+      <span>${t.ianPts} pts</span>
+    </div>` : '<div class="no-data">No games logged today.</div>';
+
+  const previousHtml = previous.map(d => {
+    const date = new Date(d.day);
+    const label = date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric',
+      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+    return `
+      <div class="wr-row">
+        <div class="wr-label">${label} · ${gamesLabel(d.count)}</div>
+        <div class="wr-body">
+          <div class="wr-nums">
+            <span class="wr-tony">${d.tonyPts} pts · <strong>${tonyPct(d)}%</strong></span>
+            <span class="wr-ian"><strong>${ianPct(d)}%</strong> · ${d.ianPts} pts</span>
+          </div>
+          ${bar(d)}
+        </div>
+      </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="sb-names">
+      <span class="sb-name tony">Tony</span>
+      <span class="sb-name ian">Ian</span>
+    </div>
+    ${todayHtml}
+    ${previousHtml ? `<div class="prev-days">${previousHtml}</div>` : ''}`;
+}
+
+// An installed app can stay open overnight; start a fresh "today" on return.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && dailyRenderedOn !== new Date().toDateString()) renderDailyPoints();
+});
+
 function renderStats() {
+  renderDailyPoints();
   const s = calcStats();
   if (!s) {
     ['sb-tony-big','sb-ian-big','sb-tony-sets','sb-ian-sets','sb-tony-games','sb-ian-games',
