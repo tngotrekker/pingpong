@@ -75,7 +75,8 @@ class FirebaseService: FirebaseServiceProtocol {
     }
 
     static func generateSampleMatches() -> [MatchRecord] {
-        let calendar = Calendar.current
+        var calendar = Calendar.current
+        calendar.timeZone = .pacific
         var matches: [MatchRecord] = []
 
         for i in 0..<20 {

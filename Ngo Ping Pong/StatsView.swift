@@ -268,7 +268,7 @@ struct MatchListItemView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text("\(match.p1Sets)-\(match.p2Sets)")
                     .fontWeight(.semibold)
-                Text(match.timestamp.formatted(date: .abbreviated, time: .omitted))
+                Text(match.timestamp.pacificFormatted(date: .abbreviated, time: .omitted))
                     .font(.caption)
                     .foregroundColor(.gray)
             }

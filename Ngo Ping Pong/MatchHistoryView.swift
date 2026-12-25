@@ -87,7 +87,7 @@ struct MatchRowView: View {
                     Text("\(match.p1Sets)-\(match.p2Sets)")
                         .font(.title3)
                         .fontWeight(.bold)
-                    Text(match.timestamp.formatted(date: .abbreviated, time: .omitted))
+                    Text(match.timestamp.pacificFormatted(date: .abbreviated, time: .omitted))
                         .font(.caption)
                         .foregroundColor(.gray)
                 }
@@ -165,7 +165,7 @@ struct MatchDetailView: View {
                     .background(Color(.systemGray6))
                     .cornerRadius(12)
 
-                    Text(match.timestamp.formatted(date: .abbreviated, time: .shortened))
+                    Text(match.timestamp.pacificFormatted(date: .abbreviated, time: .shortened))
                         .font(.caption)
                         .foregroundColor(.gray)
                 }

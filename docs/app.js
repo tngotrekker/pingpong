@@ -1,5 +1,24 @@
 'use strict';
 
+// ── Pacific Time ──────────────────────────────────────────────────────────────
+// Every day boundary and displayed time uses Pacific Time, whatever the device's
+// own zone. Games are saved as UTC instants ("…Z"); the original CSV games carry
+// no zone and are already Pacific wall-clock times.
+const PACIFIC = 'America/Los_Angeles';
+const pacificDayFmt = new Intl.DateTimeFormat('en-CA',
+  { timeZone: PACIFIC, year: 'numeric', month: '2-digit', day: '2-digit' });
+const hasZone = ts => /(Z|[+-]\d\d:?\d\d)$/.test(ts);
+
+// Pacific calendar day as 'YYYY-MM-DD', for a Date or a saved timestamp.
+function pacificDay(t) {
+  if (typeof t === 'string' && !hasZone(t)) return t.slice(0, 10);
+  return pacificDayFmt.format(new Date(t));
+}
+// Label a 'YYYY-MM-DD' day. Formatted in UTC so no zone can shift the date.
+function dayLabel(day, opts) {
+  return new Date(day + 'T00:00:00Z').toLocaleDateString([], { ...opts, timeZone: 'UTC' });
+}
+
 // ── Storage ──────────────────────────────────────────────────────────────────
 const STORAGE_KEY = 'pingpong_v2';
 
@@ -303,15 +322,13 @@ function calcStats() {
 // ── Points by day ─────────────────────────────────────────────────────────────
 const PREV_DAYS = 3;   // earlier days played to show beneath today
 
-// Point totals per calendar day, in this device's time zone: today (even if
-// empty), then the most recent earlier days with games, newest first. Saved
-// timestamps are UTC, so group by local date, not the ISO string.
+// Point totals per Pacific calendar day: today (even if empty), then the most
+// recent earlier days with games, newest first.
 function calcDailyPoints(gameList, now = new Date()) {
-  const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const today = dayStart(now);
+  const today = pacificDay(now);
   const days = new Map([[today, { day: today, count: 0, tonyPts: 0, ianPts: 0 }]]);
   gameList.forEach(g => {
-    const day = dayStart(new Date(g.timestamp));
+    const day = pacificDay(g.timestamp);
     if (!days.has(day)) days.set(day, { day, count: 0, tonyPts: 0, ianPts: 0 });
     const t = days.get(day);
     t.count++;
@@ -319,14 +336,14 @@ function calcDailyPoints(gameList, now = new Date()) {
     t.ianPts  += (g.ianPts  || 0);
   });
   const previous = [...days.values()].filter(d => d.day < today)
-    .sort((a, b) => b.day - a.day).slice(0, PREV_DAYS);
+    .sort((a, b) => b.day.localeCompare(a.day)).slice(0, PREV_DAYS);
   return { today: days.get(today), previous };
 }
 
 let dailyRenderedOn = '';   // the day the card was last drawn for
 function renderDailyPoints() {
   const now = new Date();
-  dailyRenderedOn = now.toDateString();
+  dailyRenderedOn = pacificDay(now);
   const el = document.getElementById('daily-points');
   if (!el) return;
   const { today: t, previous } = calcDailyPoints(games, now);
@@ -353,9 +370,8 @@ function renderDailyPoints() {
     </div>` : '<div class="no-data">No games logged today.</div>';
 
   const previousHtml = previous.map(d => {
-    const date = new Date(d.day);
-    const label = date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric',
-      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+    const label = dayLabel(d.day, { weekday: 'short', month: 'short', day: 'numeric',
+      year: d.day.slice(0, 4) !== t.day.slice(0, 4) ? 'numeric' : undefined });
     return `
       <div class="wr-row">
         <div class="wr-label">${label} · ${gamesLabel(d.count)}</div>
@@ -380,7 +396,7 @@ function renderDailyPoints() {
 
 // An installed app can stay open overnight; start a fresh "today" on return.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && dailyRenderedOn !== new Date().toDateString()) renderDailyPoints();
+  if (!document.hidden && dailyRenderedOn !== pacificDay(new Date())) renderDailyPoints();
 });
 
 function renderStats() {
@@ -740,10 +756,10 @@ function renderHistory() {
   st.setHistory.forEach(h => { setByIdx[h.gameIdx] = h; });
   st.bigHistory.forEach(h => { bigByIdx[h.gameIdx] = h; });
 
-  // Group by calendar date
+  // Group by Pacific calendar date
   const byDate = new Map();
   games.forEach((g, idx) => {
-    const day = g.timestamp.split('T')[0];
+    const day = pacificDay(g.timestamp);
     if (!byDate.has(day)) byDate.set(day, []);
     byDate.get(day).push({ g, idx });
   });
@@ -771,9 +787,7 @@ function renderHistory() {
         </div>`;
     }).join('');
 
-    const [y, m, d] = day.split('-');
-    const dateLabel = new Date(+y, +m - 1, +d)
-      .toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    const dateLabel = dayLabel(day, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     const n = dayGames.length;
 
     return `
@@ -1048,12 +1062,16 @@ async function loadSampleData() {
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function formatDate(iso) {
-  const d = new Date(iso);
-  const now = new Date();
-  const diff = now - d;
-  if (diff < 86400000) return 'Today ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  if (diff < 172800000) return 'Yesterday';
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
+  const day = pacificDay(iso), today = pacificDay(new Date());
+  if (day === today) {
+    // Zone-less timestamps are already Pacific wall time: read and print as-is.
+    const [d, timeZone] = hasZone(iso) ? [new Date(iso), PACIFIC] : [new Date(iso + 'Z'), 'UTC'];
+    return 'Today ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone });
+  }
+  const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+  if (day === yesterday) return 'Yesterday';
+  return dayLabel(day, { month: 'short', day: 'numeric',
+    year: day.slice(0, 4) !== today.slice(0, 4) ? 'numeric' : undefined });
 }
 
 let toastTimer;

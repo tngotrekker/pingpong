@@ -1,5 +1,20 @@
 import Foundation
 
+// MARK: - Pacific Time
+
+extension TimeZone {
+    /// All dates in the app are shown in Pacific Time, whatever the device's zone.
+    static let pacific = TimeZone(identifier: "America/Los_Angeles") ?? .current
+}
+
+extension Date {
+    func pacificFormatted(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
+        var style = Date.FormatStyle(date: date, time: time)
+        style.timeZone = .pacific
+        return formatted(style)
+    }
+}
+
 // MARK: - Match Models
 
 struct MatchRecord: Identifiable, Codable {
