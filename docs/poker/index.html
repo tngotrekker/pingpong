@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poker">
+<meta name="theme-color" content="#0f172a">
+<title>Poker Night Ledger</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#0f172a; color:#f1f5f9; font:16px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+         padding:12px 12px calc(84px + env(safe-area-inset-bottom)); max-width:560px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; }
+  h1 { font-size:20px; }
+  button, input, select { font:inherit; color:inherit; border-radius:10px; border:1px solid #475569; background:#334155; padding:10px 12px; }
+  button { cursor:pointer; min-height:44px; }
+  button.primary { background:#16a34a; border-color:#16a34a; font-weight:600; }
+  input { background:#0f172a; width:100%; }
+  select { width:100%; margin-bottom:10px; }
+  .card { background:#1e293b; border:1px solid #475569; border-radius:12px; padding:12px; margin-bottom:10px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .muted { color:#94a3b8; font-size:13px; }
+  .up { color:#4ade80; font-weight:700; } .down { color:#f87171; font-weight:700; }
+  .buys { display:grid; grid-template-columns:1fr 1fr 1.6fr; gap:8px; margin-top:8px; }
+  .warn { border-color:#eab308; color:#fde047; }
+  .ok { border-color:#22c55e; }
+  #status { font-size:13px; color:#94a3b8; margin-bottom:8px; }
+  #status.bad { color:#fde047; }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:#1e293b; border-top:1px solid #475569;
+        padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; border:0; border-radius:0; background:none; padding:18px 4px; color:#94a3b8; }
+  nav button.on { color:#4ade80; font-weight:700; }
+  .log-item { padding:8px 0; border-bottom:1px solid #334155; }
+  .log-item:last-child { border:0; }
+  .small { min-height:36px; padding:6px 10px; font-size:13px; }
+  dialog { background:#1e293b; color:#f1f5f9; border:1px solid #475569; border-radius:14px; padding:16px; width:min(92vw,420px); margin:auto; }
+  dialog::backdrop { background:rgba(0,0,0,.7); }
+  .stack > * { width:100%; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#9824;&#65039; Poker Night</h1>
+  <button id="me" class="small">Pick your name</button>
+</header>
+<div id="status">Connecting…</div>
+<main id="main"></main>
+<nav>
+  <button data-tab="night" class="on">Tonight</button>
+  <button data-tab="week">Week</button>
+  <button data-tab="log">Change log</button>
+</nav>
+<dialog id="dlg"></dialog>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Every action is appended to one shared list and never overwritten, so two
+// phones saving at once cannot erase each other. That list is also the change log.
+const FB = { apiKey:'AIzaSyBVNnJ_REFSb6Bdze7VpIEeTcJzPfKTVZk', authDomain:'ngo-ping-pong.firebaseapp.com',
+  projectId:'ngo-ping-pong', appId:'1:200179556897:ios:6c86fd7691448f90cef960' };
+
+let events = [], ref = null, loaded = false, tab = 'night', pickedNight = null;
+let me = null;
+try { me = localStorage.getItem('poker_me'); } catch {}
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const money = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toFixed(c % 100 ? 2 : 0);
+const signed = c => (c > 0 ? '+' : '') + money(c);
+const cls = c => c > 0 ? 'up' : c < 0 ? 'down' : '';
+// A game that runs past midnight stays on the same night until 6am.
+const today = () => { const d = new Date(Date.now() - 6 * 3600e3);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+function dayName(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const suf = (d % 100 >= 11 && d % 100 <= 13) ? 'th' : ({1:'st',2:'nd',3:'rd'}[d % 10] || 'th');
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month:'long' }) + ' ' + d + suf;
+}
+// Accepts "12", "12.50", "$12". Returns cents, or null if not a valid amount.
+function toCents(text) {
+  const t = String(text).trim().replace(/^\$/, '');
+  return /^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t) ? Math.round(parseFloat(t) * 100) : null;
+}
+
+function build() {
+  const players = new Map(), buys = new Map(), chips = {};
+  for (const e of events) {
+    if (e.type === 'player') players.set(e.pid, e.name);
+    if (e.type === 'buyin') buys.set(e.id, { id:e.id, night:e.night, pid:e.pid, amt:e.amt, off:false });
+    if (e.type === 'edit' && buys.has(e.target)) buys.get(e.target).amt = e.amt;
+    if (e.type === 'void' && buys.has(e.target)) buys.get(e.target).off = true;
+    if (e.type === 'restore' && buys.has(e.target)) buys.get(e.target).off = false;
+    if (e.type === 'chips') {
+      chips[e.night] = chips[e.night] || {};
+      if (e.amt === null) delete chips[e.night][e.pid]; else chips[e.night][e.pid] = e.amt;
+    }
+  }
+  return { players, buys, chips };
+}
+
+function nightSummary(s, night) {
+  const rows = [];
+  for (const [pid, name] of s.players) {
+    const mine = [...s.buys.values()].filter(b => b.night === night && b.pid === pid && !b.off);
+    const inAmt = mine.reduce((a, b) => a + b.amt, 0);
+    const out = s.chips[night]?.[pid] ?? null;
+    rows.push({ pid, name, inAmt, out, net: out === null ? null : out - inAmt, played: mine.length > 0 || out !== null });
+  }
+  const played = rows.filter(r => r.played);
+  const totalIn = played.reduce((a, r) => a + r.inAmt, 0);
+  const totalOut = played.reduce((a, r) => a + (r.out || 0), 0);
+  const missing = played.filter(r => r.out === null).map(r => r.name);
+  return { rows, played, totalIn, totalOut, missing };
+}
+
+const nights = s => [...new Set([...[...s.buys.values()].filter(b => !b.off).map(b => b.night), ...Object.keys(s.chips).filter(n => Object.keys(s.chips[n]).length)])].sort().reverse();
+
+// Fewest-payments style: biggest loser pays biggest winner until done.
+function settle(totals) {
+  const win = totals.filter(t => t.net > 0).map(t => ({ ...t }));
+  const lose = totals.filter(t => t.net < 0).map(t => ({ ...t, net:-t.net }));
+  const pays = [];
+  win.sort((a, b) => b.net - a.net); lose.sort((a, b) => b.net - a.net);
+  let i = 0, j = 0;
+  while (i < lose.length && j < win.length) {
+    const amt = Math.min(lose[i].net, win[j].net);
+    pays.push({ from:lose[i].name, to:win[j].name, amt });
+    lose[i].net -= amt; win[j].net -= amt;
+    if (!lose[i].net) i++;
+    if (!win[j].net) j++;
+  }
+  return pays;
+}
+
+function add(type, data) {
+  if (!me) { pickName(); return false; }
+  if (!ref || !loaded) { alert('Still connecting to the shared ledger. Try again in a few seconds.'); return false; }
+  const e = { id:uid(), at:Date.now(), by:me, type, ...data };
+  ref.set({ events: firebase.firestore.FieldValue.arrayUnion(e) }, { merge:true })
+    .catch(err => { setStatus('NOT SAVED: ' + err.code + '. Write it down on paper.', true); alert('That entry did not save.'); });
+  return true;
+}
+
+function renderNight(s) {
+  const t = today(), list = nights(s);
+  if (!list.includes(t)) list.unshift(t);
+  // Stay on last night until tonight has an entry, if last night still needs chip counts.
+  let night = pickedNight;
+  if (!night) {
+    const prev = list.find(n => n !== t);
+    const open = prev && !nights(s).includes(t) && Date.now() - new Date(prev + 'T18:00').getTime() < 24 * 3600e3 && nightSummary(s, prev).missing.length;
+    night = open ? prev : t;
+  }
+  const n = nightSummary(s, night);
+  let h = '<select id="night">' + list.sort().reverse().map(k =>
+    `<option value="${k}" ${k === night ? 'selected' : ''}>${dayName(k)}${k === t ? ' (tonight)' : ''}</option>`).join('') + '</select>';
+
+  if (n.played.length) {
+    const diff = n.totalOut - n.totalIn;
+    const counted = !n.missing.length;
+    h += `<div class="card ${counted ? (diff ? 'warn' : 'ok') : ''}"><div class="row"><b>Bought in ${money(n.totalIn)}</b><b>Counted ${money(n.totalOut)}</b></div>
+      <div class="muted">${!counted ? 'Still need final chips for: ' + esc(n.missing.join(', '))
+        : diff ? `Count is ${money(Math.abs(diff))} ${diff > 0 ? 'over' : 'short'}. Recheck chips and buy-ins.` : 'Balanced.'}</div></div>`;
+  }
+  if (!s.players.size) h += '<div class="card">Add the first player to start.</div>';
+  for (const r of n.rows) {
+    h += `<div class="card" data-pid="${r.pid}"><div class="row">
+        <div><b>${esc(r.name)}</b><div class="muted">In ${money(r.inAmt)}${r.out === null ? '' : ' · Chips ' + money(r.out)}</div></div>
+        <div class="${cls(r.net)}">${r.net === null ? '' : signed(r.net)}</div></div>
+      <div class="buys"><button class="primary" data-buy="500">+$5</button><button class="primary" data-buy="1000">+$10</button>
+        <button data-act="chips">Final chips</button></div>
+      ${r.inAmt ? '<button class="small" data-act="fix" style="margin-top:8px">Fix buy-ins</button>' : ''}</div>`;
+  }
+  h += '<button id="addp" style="width:100%">+ Add player</button>';
+  $('#main').innerHTML = h;
+  $('#night').onchange = e => { pickedNight = e.target.value === today() ? null : e.target.value; if (e.target.value === today()) pickedNight = today(); render(); };
+  $('#addp').onclick = () => addPlayer();
+  document.querySelectorAll('[data-pid]').forEach(card => {
+    const pid = card.dataset.pid, name = s.players.get(pid);
+    card.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+      b.disabled = true; setTimeout(() => b.disabled = false, 800); // guard double taps
+      add('buyin', { night, pid, amt:+b.dataset.buy });
+    });
+    card.querySelector('[data-act="chips"]').onclick = () => chipsDialog(night, pid, name, s.chips[night]?.[pid]);
+    const fix = card.querySelector('[data-act="fix"]');
+    if (fix) fix.onclick = () => fixDialog(night, pid, name);
+  });
+}
+
+function renderWeek(s) {
+  const list = nights(s);
+  const tot = new Map([...s.players].map(([pid, name]) => [pid, { name, net:0, detail:[] }]));
+  const problems = [];
+  for (const night of [...list].reverse()) {
+    const n = nightSummary(s, night);
+    if (n.missing.length) problems.push(`${dayName(night)}: no final chips for ${n.missing.join(', ')}`);
+    else if (n.totalIn !== n.totalOut) problems.push(`${dayName(night)}: off by ${money(Math.abs(n.totalOut - n.totalIn))}`);
+    for (const r of n.played) if (r.net !== null) {
+      tot.get(r.pid).net += r.net; tot.get(r.pid).detail.push(`${dayName(night)} ${signed(r.net)}`);
+    }
+  }
+  const rows = [...tot.values()].filter(t => t.detail.length).sort((a, b) => b.net - a.net);
+  let h = '';
+  if (problems.length) h += '<div class="card warn"><b>Not ready to settle</b>' + problems.map(p => `<div>${esc(p)}</div>`).join('') + '</div>';
+  if (!rows.length) h += '<div class="card">Totals appear once final chips are entered.</div>';
+  else {
+    h += '<div class="card">' + rows.map(t => `<div class="log-item row"><div><b>${esc(t.name)}</b><div class="muted">${t.detail.join(' · ')}</div></div><div class="${cls(t.net)}">${signed(t.net)}</div></div>`).join('') + '</div>';
+    if (!problems.length) {
+      const pays = settle(rows);
+      h += '<div class="card ok"><b>Who pays whom</b>' + (pays.length ? pays.map(p => `<div class="log-item">${esc(p.from)} pays ${esc(p.to)} <b>${money(p.amt)}</b></div>`).join('') : '<div>Everyone is even.</div>') + '</div>';
+    }
+  }
+  $('#main').innerHTML = h;
+}
+
+function renderLog(s) {
+  const info = new Map(); // buy-in id -> running amount, so edits can show old and new
+  const lines = events.map(e => {
+    const who = esc(s.players.get(e.pid) || '');
+    let text = '';
+    if (e.type === 'player') text = `added player ${esc(e.name)}`;
+    if (e.type === 'buyin') { info.set(e.id, { pid:e.pid, amt:e.amt, night:e.night }); text = `${who}: buy-in ${money(e.amt)}`; }
+    const b = info.get(e.target);
+    if (b) {
+      const bw = esc(s.players.get(b.pid) || '');
+      if (e.type === 'edit') { text = `${bw}: changed buy-in ${money(b.amt)} to ${money(e.amt)}`; b.amt = e.amt; }
+      if (e.type === 'void') text = `${bw}: removed ${money(b.amt)} buy-in`;
+      if (e.type === 'restore') text = `${bw}: restored ${money(b.amt)} buy-in`;
+    }
+    if (e.type === 'chips') {
+      const key = 'c' + e.night + e.pid, old = info.get(key);
+      text = e.amt === null ? `${who}: cleared final chips` : `${who}: final chips ${old == null ? '' : money(old) + ' to '}${money(e.amt)}`;
+      info.set(key, e.amt);
+    }
+    const night = e.night || b?.night;
+    const when = new Date(e.at).toLocaleString('en-US', { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+    return `<div class="log-item"><div>${text}</div><div class="muted">by ${esc(e.by)} · ${when}${night ? ' · game of ' + dayName(night) : ''}</div></div>`;
+  });
+  $('#main').innerHTML = '<div class="card">' + (lines.reverse().join('') || 'No changes yet.') + '</div>';
+}
+
+function render() {
+  $('#me').textContent = me ? 'You: ' + me : 'Pick your name';
+  const s = build();
+  ({ night:renderNight, week:renderWeek, log:renderLog })[tab](s);
+}
+
+// ── Dialogs ──
+function open(html) { const d = $('#dlg'); d.innerHTML = html + '<div class="stack"><button data-close>Close</button></div>';
+  d.querySelector('[data-close]').onclick = () => d.close(); if (!d.open) d.showModal(); return d; }
+
+function setMe(name) { me = name; try { localStorage.setItem('poker_me', name); } catch {} }
+
+function createPlayer(name) {
+  name = name.trim().slice(0, 24);
+  if (!name) return null;
+  const found = [...build().players.values()].find(n => n.toLowerCase() === name.toLowerCase());
+  if (found) return found;
+  const wasMe = me; if (!me) me = name;
+  const ok = add('player', { pid:uid(), name });
+  me = wasMe;
+  return ok ? name : null;
+}
+
+function pickName() {
+  if (!loaded) return;
+  const names = [...build().players.values()];
+  const d = open('<b>Who are you?</b><div class="stack">' + names.map(n => `<button data-n="${esc(n)}">${esc(n)}</button>`).join('') +
+    '<input id="nm" placeholder="New name" maxlength="24"><button class="primary" id="go">That\'s me</button></div>');
+  d.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { setMe(b.dataset.n); d.close(); render(); });
+  d.querySelector('#go').onclick = () => { const n = createPlayer(d.querySelector('#nm').value); if (n) { setMe(n); d.close(); render(); } };
+}
+
+function addPlayer() {
+  if (!me) return pickName();
+  const d = open('<b>Add player</b><div class="stack"><input id="nm" placeholder="Name" maxlength="24"><button class="primary" id="go">Add</button></div>');
+  d.querySelector('#go').onclick = () => { if (createPlayer(d.querySelector('#nm').value)) d.close(); };
+}
+
+function chipsDialog(night, pid, name, cur) {
+  if (!me) return pickName();
+  const d = open(`<b>${esc(name)}: final chips, ${dayName(night)}</b><div class="stack">
+    <input id="amt" inputmode="decimal" placeholder="Dollar value, 0 if busted" value="${cur == null ? '' : cur / 100}">
+    <button class="primary" id="go">Save</button>${cur == null ? '' : '<button id="clr">Clear (still playing)</button>'}</div>`);
+  d.querySelector('#go').onclick = () => {
+    const c = toCents(d.querySelector('#amt').value);
+    if (c === null) return alert('Enter a dollar amount, like 12.50');
+    if (add('chips', { night, pid, amt:c })) d.close();
+  };
+  const clr = d.querySelector('#clr');
+  if (clr) clr.onclick = () => { if (add('chips', { night, pid, amt:null })) d.close(); };
+}
+
+function fixDialog(night, pid, name) {
+  if (!me) return pickName();
+  const mine = [...build().buys.values()].filter(b => b.night === night && b.pid === pid);
+  const d = open(`<b>${esc(name)}: buy-ins, ${dayName(night)}</b>` + mine.map(b => `<div class="log-item row" data-id="${b.id}">
+    <span style="${b.off ? 'text-decoration:line-through;color:#94a3b8' : ''}">${money(b.amt)}</span><span>
+    ${b.off ? '<button class="small" data-do="restore">Restore</button>'
+      : `<button class="small" data-do="edit">Make ${money(b.amt === 500 ? 1000 : 500)}</button> <button class="small" data-do="void">Remove</button>`}</span></div>`).join(''));
+  d.querySelectorAll('[data-id]').forEach(row => row.querySelectorAll('[data-do]').forEach(btn => btn.onclick = () => {
+    const b = mine.find(x => x.id === row.dataset.id), type = btn.dataset.do;
+    btn.disabled = true;
+    const data = { target:b.id, night }; if (type === 'edit') data.amt = b.amt === 500 ? 1000 : 500;
+    if (add(type, data)) fixDialog(night, pid, name);
+  }));
+}
+
+function setStatus(text, bad) { const el = $('#status'); el.textContent = text; el.className = bad ? 'bad' : ''; }
+
+$('#me').onclick = pickName;
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  tab = b.dataset.tab; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+
+render();
+try {
+  firebase.initializeApp(FB);
+  const db = firebase.firestore();
+  db.enablePersistence({ synchronizeTabs:true }).catch(() => {});
+  ref = db.collection('pingpong').doc('poker_ledger');
+  ref.onSnapshot({ includeMetadataChanges:true }, snap => {
+    // An empty cached copy does not prove the shared ledger is empty; wait for the server.
+    if (!snap.exists && snap.metadata.fromCache) return setStatus('Connecting…');
+    events = snap.data()?.events || [];
+    const first = !loaded; loaded = true;
+    if (snap.metadata.hasPendingWrites) setStatus('Saving… keep this page open', true);
+    else if (snap.metadata.fromCache) setStatus('Offline: showing last saved copy', true);
+    else setStatus('● Synced with everyone');
+    render();
+    if (first && !me) pickName();
+  }, err => setStatus('Cannot reach the shared ledger (' + err.code + ')', true));
+} catch (e) { setStatus('Could not load the shared ledger. Check your connection and reload.', true); }
+</script>
+</body>
+</html>
