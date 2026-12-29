@@ -31,10 +31,12 @@
         padding-bottom:env(safe-area-inset-bottom); }
   nav button { flex:1; border:0; border-radius:0; background:none; padding:18px 4px; color:#94a3b8; }
   nav button.on { color:#4ade80; font-weight:700; }
+  .snow { color:#7dd3fc; font-weight:600; }
   .log-item { padding:8px 0; border-bottom:1px solid #334155; }
   .log-item:last-child { border:0; }
   .small { min-height:36px; padding:6px 10px; font-size:13px; }
   dialog { background:#1e293b; color:#f1f5f9; border:1px solid #475569; border-radius:14px; padding:16px; width:min(92vw,420px); margin:auto; }
+  dialog { max-height:85vh; overflow:auto; }
   dialog::backdrop { background:rgba(0,0,0,.7); }
   .stack > * { width:100%; margin-top:8px; }
 </style>
@@ -86,19 +88,22 @@ function toCents(text) {
 }
 
 function build() {
-  const players = new Map(), buys = new Map(), chips = {};
+  const players = new Map(), buys = new Map(), pens = new Map(), chips = {};
   for (const e of events) {
     if (e.type === 'player') players.set(e.pid, e.name);
     if (e.type === 'buyin') buys.set(e.id, { id:e.id, night:e.night, pid:e.pid, amt:e.amt, off:false });
     if (e.type === 'edit' && buys.has(e.target)) buys.get(e.target).amt = e.amt;
     if (e.type === 'void' && buys.has(e.target)) buys.get(e.target).off = true;
     if (e.type === 'restore' && buys.has(e.target)) buys.get(e.target).off = false;
+    // Snow penalties: 10 seconds each, owed across nights until served.
+    if (e.type === 'penalty') pens.set(e.id, { id:e.id, night:e.night, pid:e.pid, state:'owed' });
+    if (e.type === 'penState' && pens.has(e.target)) pens.get(e.target).state = e.state;
     if (e.type === 'chips') {
       chips[e.night] = chips[e.night] || {};
       if (e.amt === null) delete chips[e.night][e.pid]; else chips[e.night][e.pid] = e.amt;
     }
   }
-  return { players, buys, chips };
+  return { players, buys, pens, chips };
 }
 
 function nightSummary(s, night) {
@@ -115,6 +120,12 @@ function nightSummary(s, night) {
   const missing = played.filter(r => r.out === null).map(r => r.name);
   return { rows, played, totalIn, totalOut, missing };
 }
+
+const owed = (s, pid) => [...s.pens.values()].filter(p => p.pid === pid && p.state === 'owed');
+// Ignore a second tap on the same button within 0.8s. Kept outside the page
+// markup because every save redraws the buttons.
+const taps = {};
+const once = key => { const now = Date.now(); if (now - (taps[key] || 0) < 800) return false; taps[key] = now; return true; };
 
 const nights = s => [...new Set([...[...s.buys.values()].filter(b => !b.off).map(b => b.night), ...Object.keys(s.chips).filter(n => Object.keys(s.chips[n]).length)])].sort().reverse();
 
@@ -169,12 +180,16 @@ function renderNight(s) {
   }
   if (!s.players.size) h += '<div class="card">Add the first player to start.</div>';
   for (const r of n.rows) {
+    const secs = owed(s, r.pid).length * 10;
     h += `<div class="card" data-pid="${r.pid}"><div class="row">
         <div><b>${esc(r.name)}</b><div class="muted">In ${money(r.inAmt)}${r.out === null ? '' : ' · Chips ' + money(r.out)}</div></div>
         <div class="${cls(r.net)}">${r.net === null ? '' : signed(r.net)}</div></div>
       <div class="buys"><button class="primary" data-buy="500">+$5</button><button class="primary" data-buy="1000">+$10</button>
         <button data-act="chips">Final chips</button></div>
-      ${r.inAmt ? '<button class="small" data-act="fix" style="margin-top:8px">Fix buy-ins</button>' : ''}</div>`;
+      ${secs ? `<div class="row" style="margin-top:10px"><span class="snow">❄️ Owes ${secs} sec outside</span><button class="small" data-act="served">Served 10 sec</button></div>` : ''}
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="small" data-act="pen">❄️ Penalty +10 sec</button>
+      ${[...s.pens.values()].some(p => p.pid === r.pid) ? '<button class="small" data-act="fixpen">Fix penalties</button>' : ''}
+      ${r.inAmt ? '<button class="small" data-act="fix">Fix buy-ins</button>' : ''}</div></div>`;
   }
   h += '<button id="addp" style="width:100%">+ Add player</button>';
   $('#main').innerHTML = h;
@@ -183,10 +198,14 @@ function renderNight(s) {
   document.querySelectorAll('[data-pid]').forEach(card => {
     const pid = card.dataset.pid, name = s.players.get(pid);
     card.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
-      b.disabled = true; setTimeout(() => b.disabled = false, 800); // guard double taps
-      add('buyin', { night, pid, amt:+b.dataset.buy });
+      if (once('buy' + pid)) add('buyin', { night, pid, amt:+b.dataset.buy });
     });
     card.querySelector('[data-act="chips"]').onclick = () => chipsDialog(night, pid, name, s.chips[night]?.[pid]);
+    card.querySelector('[data-act="pen"]').onclick = () => { if (once('pen' + pid)) add('penalty', { night, pid }); };
+    const served = card.querySelector('[data-act="served"]');
+    if (served) served.onclick = () => { const p = owed(build(), pid)[0]; if (p && once('srv' + pid)) add('penState', { target:p.id, state:'served' }); };
+    const fixpen = card.querySelector('[data-act="fixpen"]');
+    if (fixpen) fixpen.onclick = () => penDialog(pid, name);
     const fix = card.querySelector('[data-act="fix"]');
     if (fix) fix.onclick = () => fixDialog(night, pid, name);
   });
@@ -225,10 +244,12 @@ function renderLog(s) {
     let text = '';
     if (e.type === 'player') text = `added player ${esc(e.name)}`;
     if (e.type === 'buyin') { info.set(e.id, { pid:e.pid, amt:e.amt, night:e.night }); text = `${who}: buy-in ${money(e.amt)}`; }
+    if (e.type === 'penalty') { info.set(e.id, { pid:e.pid, night:e.night }); text = `❄️ ${who}: 10 sec penalty`; }
     const b = info.get(e.target);
     if (b) {
       const bw = esc(s.players.get(b.pid) || '');
       if (e.type === 'edit') { text = `${bw}: changed buy-in ${money(b.amt)} to ${money(e.amt)}`; b.amt = e.amt; }
+      if (e.type === 'penState') text = `❄️ ${bw}: ` + { served:'served 10 sec outside', removed:'removed a 10 sec penalty', owed:'10 sec penalty put back' }[e.state];
       if (e.type === 'void') text = `${bw}: removed ${money(b.amt)} buy-in`;
       if (e.type === 'restore') text = `${bw}: restored ${money(b.amt)} buy-in`;
     }
@@ -309,6 +330,18 @@ function fixDialog(night, pid, name) {
     const data = { target:b.id, night }; if (type === 'edit') data.amt = b.amt === 500 ? 1000 : 500;
     if (add(type, data)) fixDialog(night, pid, name);
   }));
+}
+
+function penDialog(pid, name) {
+  if (!me) return pickName();
+  const mine = [...build().pens.values()].filter(p => p.pid === pid).reverse();
+  const d = open(`<b>${esc(name)}: snow penalties</b>` + mine.map(p => `<div class="log-item row" data-id="${p.id}">
+    <span>${dayName(p.night)}<div class="muted">10 sec, ${p.state}</div></span><span>
+    ${p.state === 'owed' ? '<button class="small" data-to="served">Served</button> <button class="small" data-to="removed">Remove</button>'
+      : '<button class="small" data-to="owed">Put back</button>'}</span></div>`).join(''));
+  d.querySelectorAll('[data-to]').forEach(btn => btn.onclick = () => {
+    if (add('penState', { target:btn.closest('[data-id]').dataset.id, state:btn.dataset.to })) penDialog(pid, name);
+  });
 }
 
 function setStatus(text, bad) { const el = $('#status'); el.textContent = text; el.className = bad ? 'bad' : ''; }
