@@ -58,8 +58,8 @@
 <script>
 // Every action is appended to one shared list and never overwritten, so two
 // phones saving at once cannot erase each other. That list is also the change log.
-const FB = { apiKey:'AIzaSyBVNnJ_REFSb6Bdze7VpIEeTcJzPfKTVZk', authDomain:'ngo-ping-pong.firebaseapp.com',
-  projectId:'ngo-ping-pong', appId:'1:200179556897:ios:6c86fd7691448f90cef960' };
+const FB = { apiKey:'AIzaSyCZU_QUL52HeFkdZT6OS6__iwcWNfXomH4', authDomain:'ngo-poker-night.firebaseapp.com',
+  projectId:'ngo-poker-night', appId:'1:21615088521:web:75b78deffe0f4b2953c758' };
 
 let events = [], ref = null, loaded = false, tab = 'night', pickedNight = null;
 let me = null;
@@ -322,7 +322,7 @@ try {
   firebase.initializeApp(FB);
   const db = firebase.firestore();
   db.enablePersistence({ synchronizeTabs:true }).catch(() => {});
-  ref = db.collection('pingpong').doc('poker_ledger');
+  ref = db.collection('poker').doc('ledger');
   ref.onSnapshot({ includeMetadataChanges:true }, snap => {
     // An empty cached copy does not prove the shared ledger is empty; wait for the server.
     if (!snap.exists && snap.metadata.fromCache) return setStatus('Connecting…');
